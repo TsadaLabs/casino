@@ -1,8 +1,12 @@
 # Changelog
 
-Changes are grouped by impact following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Existing development tags use the `v0.0.x` form. Future public version numbers should follow [Semantic Versioning](https://semver.org/).
+Changes are grouped by impact following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public releases follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
+
+## 0.1.0 - 2026-12-06
+
+First public release of TsadaLabs Casino.
 
 ### Added
 
@@ -15,6 +19,12 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 - Wallet selection precedes provider selection for withdrawals.
 - Improved country availability and blocked-country presentation.
+- Version tags publish API, player, admin and nginx images to GHCR. Each operator controls its own rollout.
+
+### Installation and upgrades
+
+- For a new installation, follow the setup in the [README](README.md). The production Compose file accepts `IMAGE_REGISTRY=ghcr.io/tsadalabs` and `IMAGE_TAG=v0.1.0`.
+- When upgrading a development installation, back up the platform and Slotegrator databases and preserve the existing `APP_KEY`. Rehearse the migrations on copies of both databases. The image migration backfills game artwork and changes its storage layout. Stop old workers before migrating and start the matching release workers afterward.
 
 ## 0.0.34 - 2026-03-15
 
@@ -22,4 +32,4 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 - Updated development and production Compose configuration.
 
-The local Git history contains development tags from `v0.0.1` through `v0.0.34`. The date above is the date of the tagged commit. The configured GitHub repository had no published GitHub Releases at the time of this inventory.
+Versions `v0.0.1` through `v0.0.34` belong to the earlier development history.

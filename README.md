@@ -1,6 +1,6 @@
 # TsadaLabs Casino
 
-TsadaLabs Casino is a self-hosted iGaming platform with a player interface, an operator dashboard and a shared API. It is under active development. The repository has pre-1.0 development tags and is being prepared for its first public open-source release. See the [changelog](CHANGELOG.md).
+TsadaLabs Casino is a self-hosted iGaming platform with a player interface, an operator dashboard and a shared API. It is under active development. See the [public releases](https://github.com/TsadaLabs/casino/releases) and [changelog](CHANGELOG.md) for versions and upgrade notes.
 
 TsadaLabs Casino is built around the idea that independent operators can collectively benefit from a shared, professionally maintained open-source technology platform instead of independently maintaining competing implementations of the same infrastructure.
 
