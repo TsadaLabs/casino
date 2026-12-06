@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Currency;
+use App\Models\Provider;
+use App\Models\ProviderCurrencyRoute;
 use App\Models\User;
 use App\Models\Wallet;
 use Tests\Traits\RefreshAllDatabases;
@@ -46,7 +48,20 @@ class PlayerLedgerTest extends TestCase
     public function test_player_can_get_wallet_statement_with_cursor_pagination(): void
     {
         $player = User::factory()->create(['role' => 'player']);
-        $currency = Currency::factory()->create();
+        $currency = Currency::factory()->create(['precision' => 2]);
+        $provider = Provider::factory()->create([
+            'slug' => 'dummy',
+            'type' => Provider::TYPE_PAYMENT,
+            'is_active' => true,
+        ]);
+        $route = ProviderCurrencyRoute::query()->create([
+            'provider_id' => $provider->id,
+            'currency_id' => $currency->id,
+            'provider_currency_code' => $currency->code,
+            'network_code' => 'TON',
+            'direction' => ProviderCurrencyRoute::DIRECTION_DEPOSIT,
+            'is_active' => true,
+        ]);
         $wallet = Wallet::factory()->create([
             'user_id' => $player->id,
             'currency_id' => $currency->id,
@@ -58,12 +73,14 @@ class PlayerLedgerTest extends TestCase
         $this->postJson('/api/player/deposit-requests', [
             'amount' => 100,
             'currency_id' => $currency->id,
+            'meta' => ['provider_currency_route_id' => $route->id],
             'idempotency_key' => 'stmt-1',
         ])->assertCreated();
 
         $this->postJson('/api/player/deposit-requests', [
             'amount' => 50,
             'currency_id' => $currency->id,
+            'meta' => ['provider_currency_route_id' => $route->id],
             'idempotency_key' => 'stmt-2',
         ])->assertCreated();
 

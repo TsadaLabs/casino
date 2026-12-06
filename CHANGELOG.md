@@ -21,6 +21,10 @@ First public release of TsadaLabs Casino.
 - Improved country availability and blocked-country presentation.
 - Version tags publish API, player, admin and nginx images to GHCR. Each operator controls its own rollout.
 
+### Fixed
+
+- The operator dashboard receives withdrawal amounts in major currency units when listing or opening a request.
+
 ### Installation and upgrades
 
 - For a new installation, follow the setup in the [README](README.md). The production Compose file accepts `IMAGE_REGISTRY=ghcr.io/tsadalabs` and `IMAGE_TAG=v0.1.0`.

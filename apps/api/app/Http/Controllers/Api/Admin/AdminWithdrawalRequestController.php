@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\AdminWithdrawalRequestResource;
 use App\Http\Resources\WithdrawalRequestResource;
 use App\Jobs\ProcessWithdrawalRequestJob;
 use App\Models\Payment;
@@ -41,7 +42,7 @@ class AdminWithdrawalRequestController extends Controller
             ->with([
                 'user:id,email',
                 'wallet:id,type,balance_minor',
-                'currency:id,code,name,symbol',
+                'currency:id,code,name,symbol,precision',
                 'provider:id,name,slug',
                 'payment:id,status,provider_payment_id,provider_transaction_id',
                 'transaction:id,status,type,amount',
@@ -80,7 +81,7 @@ class AdminWithdrawalRequestController extends Controller
             cursor: $validated['cursor'] ?? null,
         );
 
-        return WithdrawalRequestResource::collection($requests)->additional([
+        return AdminWithdrawalRequestResource::collection($requests)->additional([
             'meta' => [
                 'next_cursor' => $requests->nextCursor()?->encode(),
                 'prev_cursor' => $requests->previousCursor()?->encode(),
@@ -91,12 +92,12 @@ class AdminWithdrawalRequestController extends Controller
         ]);
     }
 
-    public function show(WithdrawalRequest $withdrawalRequest): WithdrawalRequestResource
+    public function show(WithdrawalRequest $withdrawalRequest): AdminWithdrawalRequestResource
     {
-        return new WithdrawalRequestResource($withdrawalRequest->load([
+        return new AdminWithdrawalRequestResource($withdrawalRequest->load([
             'user:id,email',
             'wallet:id,type,balance_minor',
-            'currency:id,code,name,symbol',
+            'currency:id,code,name,symbol,precision',
             'provider:id,name,slug',
             'payment:id,status,provider_payment_id,provider_transaction_id',
             'transaction:id,status,type,amount',

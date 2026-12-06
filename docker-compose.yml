@@ -148,6 +148,7 @@ services:
       dockerfile: docker/api/Dockerfile
     environment:
       APP_ENV: testing
+      CACHE_STORE: array
       DB_CONNECTION: pgsql
       DB_HOST: postgres-test
       DB_PORT: 5432
