@@ -6,7 +6,7 @@ Discuss major architectural changes with maintainers before implementation. Desc
 
 ## From branch to pull request
 
-1. Branch from the current default branch (`master` in this checkout). Use a focused topic branch. Existing deployment workflows react to pushes to `master` and to version tags.
+1. Create a focused topic branch from `main`. Release maintainers push `v*` tags to publish container images.
 2. Make one independently reviewable change. Write a short imperative commit subject. Recent history uses both plain subjects and scoped prefixes such as `feat:`. Put the reason for a non-obvious choice in the commit or pull request.
 3. Follow the surrounding Laravel and Nuxt patterns. Use the API EditorConfig and Pint conventions for PHP, Vue single-file components and existing composables for UI behavior. Keep business rules in the API and reuse existing services. Keep credentials, production data and unrelated generated files out of the patch.
 4. Run the relevant checks below. Update setup, API or operator documentation in English for behavior and configuration changes. Add a changelog entry for a user-visible change and preserve third-party attribution.

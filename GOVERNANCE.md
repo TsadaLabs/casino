@@ -14,7 +14,7 @@ Issues are the working record of proposals. A maintainer can identify work as ac
 
 Maintainers review correctness, permissions, tests, migrations, operational impact and rights to contributed material. They can request changes or decline a pull request. Contributors should be able to trace a decision to a recorded technical reason. [Contribution guide](CONTRIBUTING.md)
 
-A release maintainer selects a reviewed revision, checks migrations, runs the guarded tests and affected application builds, reviews notices and records changes in the [changelog](CHANGELOG.md). Review the deployment workflows before pushing to the default branch or creating a version tag. For a public release, publish the corresponding source and upgrade notes alongside any distributed artifacts.
+A release maintainer selects a reviewed revision, checks migrations, runs the guarded tests and affected application builds, reviews notices and records changes in the [changelog](CHANGELOG.md). Review the [image publication workflow](.github/workflows/publish-release.yml) before creating a version tag. Each operator decides when to deploy a release. For a public release, publish the corresponding source and upgrade notes alongside any distributed artifacts.
 
 Prefer an additive transition for API, database and integration changes. Record the replacement and migration path when announcing a deprecation. Explain removals in release notes. The pre-1.0 series has no guaranteed deprecation window. Urgent security fixes may shorten a transition, with details published once safe.
 

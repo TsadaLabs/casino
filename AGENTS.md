@@ -50,4 +50,4 @@ Check existing records and queued jobs against old and new representations. Pres
 
 Keep each change small enough to review independently. Follow PHP EditorConfig, Pint and neighboring Vue/TypeScript style. Reuse existing services and contracts, and avoid speculative abstractions, unnecessary packages and unrelated refactoring. Verify generated changes yourself. Update English documentation, notices and tests when their subject changes. Report what you tested, including any missing verification. [Contribution guide](CONTRIBUTING.md)
 
-Treat shared environments and deployment workflows as live infrastructure. Pushes to `master` and `v*` tags trigger deployment workflows. Keep hostnames, credentials and operator runbooks out of public materials. Never access a shared host, deploy, publish artifacts or change visibility as part of ordinary local review.
+Pushing a `v*` tag publishes release images to GHCR. Operators manage deployments separately. Keep hostnames, credentials and operator runbooks out of public materials. Never access a shared host, deploy, publish artifacts or change visibility as part of ordinary local review.
