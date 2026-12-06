@@ -1,0 +1,26 @@
+name: Feature request
+description: Propose a feature or discuss a design before implementation.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What problem would this solve?
+      description: Describe the workflow and who is affected.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Include expected results and value to other operators.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+  - type: textarea
+    id: impact
+    attributes:
+      label: Architectural and operational impact
+      description: Consider API compatibility, security, data, financial integrity and ongoing maintenance.

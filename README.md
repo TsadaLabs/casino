@@ -1,0 +1,95 @@
+# TsadaLabs Casino
+
+TsadaLabs Casino is a self-hosted iGaming platform with a player interface, an operator dashboard and a shared API. It is under active development. The repository has pre-1.0 development tags and is being prepared for its first public open-source release. See the [changelog](CHANGELOG.md).
+
+TsadaLabs Casino is built around the idea that independent operators can collectively benefit from a shared, professionally maintained open-source technology platform instead of independently maintaining competing implementations of the same infrastructure.
+
+## What works in this tree
+
+| Area | Implemented functionality |
+| --- | --- |
+| Player experience | Game catalog, categories and publishers, player sessions, authentication, wallet statements and withdrawal requests |
+| Operations | Admin access, player and tag management, withdrawal review, banners, country availability and provider configuration |
+| Financial records | Per-currency wallets, integer minor-unit ledger entries, idempotent postings and separate cash and bonus accounting |
+| Integrations | Cpay payment flows and webhook inbox, Slotegrator game launches and transaction callbacks, GamingDBX catalog synchronization |
+| Promotions | Configurable bonus policies, ranks and event-driven rules with execution records |
+
+The rules engine is documented as an MVP. The dummy withdrawal handler simulates settlement for development. Live games, payments, message delivery and optional media hosting each depend on the operator's provider arrangements. A TsadaLabs subscription is optional. Operator membership and paid support are planned. [Commercial model](COMMERCIAL.md)
+
+## Architecture
+
+nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and to a Laravel 12 API running on PHP 8.4. The API owns authentication, wallet writes and provider callbacks. It uses PostgreSQL for platform data and a separate PostgreSQL connection for Slotegrator data. Supervisor runs Laravel queue workers. Laravel Reverb delivers WebSocket events to Laravel Echo clients. Compose also defines Redis. The default Laravel queue and cache stores use the database.
+
+| Directory | Contents |
+| --- | --- |
+| [apps/api](apps/api) | HTTP routes, domain services, jobs, Eloquent models, migrations and PHPUnit tests |
+| [apps/frontend](apps/frontend) | Player application, including the public catalog and wallet UI |
+| [apps/admin](apps/admin) | Operator application for player management, payments and site configuration |
+| [docker](docker), [infra/nginx](infra/nginx), [scripts](scripts) | Container builds, proxy configuration and development, deployment and test entry points |
+
+## Run locally
+
+Use Docker Engine with Compose v2, Make, Bash, OpenSSL and a PostgreSQL server reachable from the containers. Run application tooling inside Docker. The development stack expects two existing databases. Only the isolated test profile starts PostgreSQL itself.
+
+1. Clone or download the repository and open its root. Map the local hosts to the loopback address in your hosts file.
+
+   ```text
+   127.0.0.1 app.tsadacasino.local admin.tsadacasino.local api.tsadacasino.local reverb.tsadacasino.local
+   ```
+
+2. Create two empty development databases, for example `tsadacasino` and `tsadacasino_slotegrator`. Give the development role permission to create tables in each target schema. On Docker Desktop a host database is reachable via `host.docker.internal`. On Linux use a reachable host address for both connections.
+
+3. For a fresh checkout, create a private root `.env` with a unique encryption key. Run this once. Keep the existing key on upgrades because encrypted settings depend on it. Migrating encrypted data may be necessary before retiring an old shared development key.
+
+   ```bash
+   (umask 077; set -C; { cat .env.example; printf '\nAPP_KEY=base64:%s\n' "$(openssl rand -base64 32)"; } > .env)
+   ```
+
+   Set `DB_HOST`, `DB_PORT`, `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` in that file. Set the corresponding `SLOTEGRATOR_DB_*` values, including `DATABASE`, `USERNAME` and `PASSWORD`. Align all browser URLs with the port nginx publishes. For the example domains and port 8080 use these entries, replacing any existing setting of the same name.
+
+   ```dotenv
+   NGINX_HTTP_PORT=8080
+   APP_URL=http://api.tsadacasino.local:8080
+   NUXT_PUBLIC_API_BASE_URL=http://api.tsadacasino.local:8080
+   ADMIN_APP_URL=http://admin.tsadacasino.local:8080
+   FRONTEND_APP_URL=http://app.tsadacasino.local:8080
+   ```
+
+4. Install the locked PHP dependencies into the API bind mount before starting the workers. The Nuxt containers install their own packages on startup.
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.override.yml build api
+   docker compose -f docker-compose.yml -f docker-compose.override.yml run --rm --no-deps api composer install
+   make dev-up
+   docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan migrate --seed
+   docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan admin:create admin@example.com
+   ```
+
+   Use your own administrator address. The command prompts for a password and preserves existing accounts. Seeding adds reference and demo data to the local installation.
+
+5. Open the [player site](http://app.tsadacasino.local:8080) or [admin dashboard](http://admin.tsadacasino.local:8080). The [API health endpoint](http://api.tsadacasino.local:8080/up) checks Laravel startup. Use `make dev-down` to stop the local stack, including its test services.
+
+The [root environment example](.env.example) and [Compose service definitions](docker-compose.yml) show which settings are passed to each container. Optional features have their own settings, including S3-compatible storage for admin uploads and provider credentials. Keep real credentials in private environment or provider settings. A production deployment needs explicit private `APP_KEY` and `REVERB_APP_SECRET` values. The local setup uses development defaults.
+
+## Tests and engineering guides
+
+```bash
+./scripts/test-safe.sh
+./scripts/test-safe.sh --filter=AdminAuthTest
+```
+
+The wrapper checks both PostgreSQL connections in the test profile. See [agent and build instructions](AGENTS.md), the [contribution guide](CONTRIBUTING.md) and [Copilot command conventions](.github/copilot-instructions.md).
+
+- [Rules engine](apps/api/docs/rules-engine-foundation.md) and [bonus accounting policies](apps/api/docs/bonus-policy-modes.md)
+- [Banner management](apps/api/docs/banner-management-admin-guide.md) and [admin image uploads](apps/api/docs/admin-image-uploads.md)
+- [Optional Google tag configuration](apps/api/docs/google-tag-admin-guide.md)
+
+## Community and security
+
+Use repository Issues for reproducible bugs and feature proposals. Maintainers review community and sponsored changes under the same technical criteria. See [support channels](SUPPORT.md), [governance](GOVERNANCE.md), the [code of conduct](CODE_OF_CONDUCT.md) and the [draft contributor agreement](CLA.md). Report suspected vulnerabilities privately using the [security policy](SECURITY.md).
+
+## License and operator responsibilities
+
+Original project software is licensed under GNU AGPL version 3 only (`AGPL-3.0-only`). If you modify the program and users interact with that version over a network, section 13 requires that you prominently offer those users access to its Corresponding Source at no charge. See the [complete license](LICENSE), [ownership statement](COPYRIGHT.md) and [third-party notices](THIRD_PARTY_NOTICES.md). Separate commercial terms depend on the rights the licensor holds. [Commercial licensing](COMMERCIAL.md)
+
+An operator is responsible for authorizations, responsible gambling safeguards and compliance in each market it serves. This software conveys no gambling licence or independent certification. [Regulatory disclaimer](DISCLAIMER.md)

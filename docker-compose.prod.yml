@@ -1,0 +1,120 @@
+services:
+  nginx:
+    build: null
+    image: ${IMAGE_REGISTRY}/tsada-nginx:${IMAGE_TAG}
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+
+  api:
+    build: null
+    image: ${IMAGE_REGISTRY}/tsada-api:${IMAGE_TAG}
+    restart: unless-stopped
+    environment: &api_prod_env
+      APP_KEY: ${APP_KEY:?Set APP_KEY in the production environment}
+      APP_ENV: production
+      APP_URL: https://${API_DOMAIN}
+      ADMIN_APP_URL: https://${ADMIN_DOMAIN}
+      FRONTEND_APP_URL: https://${APP_DOMAIN}
+      TRACKING_INTERNAL_TOKEN: ${TRACKING_INTERNAL_TOKEN:-}
+      DEMO_MODE_ENABLED: ${DEMO_MODE_ENABLED:-false}
+      RULES_ENGINE_ASYNC_PROCESSING: ${RULES_ENGINE_ASYNC_PROCESSING:-true}
+      RULES_ENGINE_QUEUE: ${RULES_ENGINE_QUEUE:-rules}
+      DB_QUEUE_RETRY_AFTER: ${DB_QUEUE_RETRY_AFTER:-300}
+      DB_CONNECTION: pgsql
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_DATABASE: ${DB_DATABASE:-${POSTGRES_DB}}
+      DB_USERNAME: ${DB_USERNAME:-${POSTGRES_USER}}
+      DB_PASSWORD: ${DB_PASSWORD:-${POSTGRES_PASSWORD}}
+      DB_SSLMODE: ${DB_SSLMODE:-require}
+      SLOTEGRATOR_DB_CONNECTION: pgsql
+      SLOTEGRATOR_DB_HOST: ${SLOTEGRATOR_DB_HOST:-${DB_HOST}}
+      SLOTEGRATOR_DB_PORT: ${SLOTEGRATOR_DB_PORT:-${DB_PORT:-5432}}
+      SLOTEGRATOR_DB_DATABASE: ${SLOTEGRATOR_DB_DATABASE}
+      SLOTEGRATOR_DB_USERNAME: ${SLOTEGRATOR_DB_USERNAME:-${DB_USERNAME:-${POSTGRES_USER}}}
+      SLOTEGRATOR_DB_PASSWORD: ${SLOTEGRATOR_DB_PASSWORD:-${DB_PASSWORD:-${POSTGRES_PASSWORD}}}
+      SLOTEGRATOR_DB_SEARCH_PATH: ${SLOTEGRATOR_DB_SEARCH_PATH:-public}
+      SLOTEGRATOR_DB_SSLMODE: ${SLOTEGRATOR_DB_SSLMODE:-require}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      AWS_BUCKET: ${AWS_BUCKET:-}
+      AWS_ENDPOINT: ${AWS_ENDPOINT:-}
+      AWS_URL: ${AWS_URL:-}
+      AWS_USE_PATH_STYLE_ENDPOINT: ${AWS_USE_PATH_STYLE_ENDPOINT:-false}
+      BROADCAST_CONNECTION: ${BROADCAST_CONNECTION:-reverb}
+      REVERB_APP_ID: ${REVERB_APP_ID:-}
+      REVERB_APP_KEY: ${REVERB_APP_KEY:-}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET:?Set REVERB_APP_SECRET in the production environment}
+      REVERB_HOST: ${REVERB_HOST:-reverb}
+      REVERB_PORT: ${REVERB_PORT:-8080}
+      REVERB_SCHEME: ${REVERB_SCHEME:-http}
+
+  reverb:
+    build: null
+    image: ${IMAGE_REGISTRY}/tsada-api:${IMAGE_TAG}
+    restart: unless-stopped
+    depends_on:
+      - api
+      - redis
+    environment:
+      <<: *api_prod_env
+      BROADCAST_CONNECTION: reverb
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REVERB_SERVER_HOST: 0.0.0.0
+      REVERB_SERVER_PORT: 8080
+      REVERB_HOST: reverb
+      REVERB_PORT: 8080
+      REVERB_SCHEME: http
+    command: ["sh", "-lc", "php -m | grep -q pcntl || docker-php-ext-install pcntl; php artisan reverb:start --host=0.0.0.0 --port=8080"]
+
+  frontend:
+    build: null
+    image: ${IMAGE_REGISTRY}/tsada-frontend:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      NITRO_HOST: 0.0.0.0
+      NITRO_PORT: 3000
+      TRACKING_INTERNAL_TOKEN: ${TRACKING_INTERNAL_TOKEN:-}
+      NUXT_TRACKING_INTERNAL_TOKEN: ${TRACKING_INTERNAL_TOKEN:-}
+      NUXT_PUBLIC_DEMO_MODE_ENABLED: ${DEMO_MODE_ENABLED:-false}
+      API_INTERNAL_BASE_URL: http://api:8000
+      NUXT_PUBLIC_API_BASE_URL: https://${API_DOMAIN}
+      NUXT_PUBLIC_REVERB_APP_KEY: ${REVERB_APP_KEY}
+      NUXT_PUBLIC_REVERB_HOST: ${REVERB_DOMAIN}
+      NUXT_PUBLIC_REVERB_PORT: 443
+      NUXT_PUBLIC_REVERB_SCHEME: https
+
+  admin:
+    build: null
+    image: ${IMAGE_REGISTRY}/tsada-admin:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+      NITRO_HOST: 0.0.0.0
+      NITRO_PORT: 3001
+      NUXT_PUBLIC_DEMO_MODE_ENABLED: ${DEMO_MODE_ENABLED:-false}
+      NUXT_API_INTERNAL_BASE_URL: http://api:8000
+      NUXT_PUBLIC_API_BASE_URL: https://${API_DOMAIN}
+      NUXT_PUBLIC_REVERB_APP_KEY: ${REVERB_APP_KEY}
+      NUXT_PUBLIC_REVERB_HOST: ${REVERB_DOMAIN}
+      NUXT_PUBLIC_REVERB_PORT: 443
+      NUXT_PUBLIC_REVERB_SCHEME: https
+
+  api-worker:
+    build: null
+    image: ${IMAGE_REGISTRY}/tsada-api:${IMAGE_TAG}
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--queue=slotegrator-transactions,rules,default", "--sleep=1", "--tries=3", "--timeout=120"]
+    environment: *api_prod_env
+
+  api-worker-images:
+    image: ${IMAGE_REGISTRY}/tsada-api:${IMAGE_TAG}
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--queue=slotegrator-images", "--sleep=1", "--tries=3", "--timeout=120"]
+    environment: *api_prod_env

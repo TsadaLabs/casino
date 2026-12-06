@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a reproducible, non-sensitive defect.
+body:
+  - type: markdown
+    attributes:
+      value: "For suspected vulnerabilities, follow SECURITY.md. Use synthetic data and redact credentials, personal information and financial records."
+  - type: input
+    id: version
+    attributes:
+      label: Platform version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: "Include the affected app, OS, Docker Compose or browser version, and relevant configuration."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant sanitized logs
+      description: Use a short excerpt. Omit sensitive logs entirely.
+      render: text

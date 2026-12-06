@@ -1,0 +1,333 @@
+<script setup lang="ts">
+import type { GameImage } from '~/utils/gameImage'
+
+type GameItem = {
+  id: number
+  publisher_id: number
+  name: string
+  slug: string
+  image_url: string | null
+  images?: GameImage[]
+  categories?: Array<{
+    id: number
+    name: string
+    slug: string
+    image_url: string | null
+    sort_order: number
+  }>
+  currencies?: Array<{
+    id: number
+    code: string
+    name: string
+    symbol: string | null
+  }>
+  publisher?: {
+    id: number
+    name: string
+    slug: string
+    image_url: string | null
+  } | null
+}
+
+type GameShowResponse = {
+  data: GameItem
+}
+
+const route = useRoute()
+const config = useRuntimeConfig()
+const { isAuthenticated, authHeader, initializeFromStorage } = usePlayerAuth()
+const { blockFromError } = useCountryBlocking()
+const selectedCurrencyId = ref<number | null>(null)
+const isHydrated = ref(false)
+const isCreatingSession = ref(false)
+const sessionError = ref('')
+const sessionRedirectUrl = ref<string | null>(null)
+const showIframe = ref(false)
+
+onMounted(() => {
+  initializeFromStorage()
+  isHydrated.value = true
+})
+
+const slug = computed(() => String(route.params.slug ?? ''))
+
+const { data: gameData, pending, error } = await useFetch<GameShowResponse>(
+  () => `/api/public/games/${slug.value}`,
+  {
+    baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+    key: () => `game-show-${slug.value}`,
+    watch: [slug],
+  },
+)
+
+const gameSeoType = computed(() => {
+  const categoryNames = gameData.value?.data?.categories?.map(category => category.name.toLowerCase()) ?? []
+  const gameName = gameData.value?.data?.name.toLowerCase() ?? ''
+  const haystack = [...categoryNames, gameName].join(' ')
+
+  if (haystack.includes('slot')) {
+    return 'Slot'
+  }
+
+  if (haystack.includes('live casino') || haystack.includes('live dealer')) {
+    return 'Live Casino Game'
+  }
+
+  if (haystack.includes('roulette')) {
+    return 'Roulette Game'
+  }
+
+  if (haystack.includes('blackjack')) {
+    return 'Blackjack Game'
+  }
+
+  if (haystack.includes('baccarat')) {
+    return 'Baccarat Game'
+  }
+
+  if (haystack.includes('table game')) {
+    return 'Table Game'
+  }
+
+  return 'Online Casino Game'
+})
+
+const gameImageUrl = computed(() => resolveGameImageUrl(gameData.value?.data))
+const gameImageResponsiveSrcset = computed(() => gameImageSrcset(gameData.value?.data))
+
+const gameSeoTitle = computed(() => {
+  const gameName = gameData.value?.data?.name?.trim()
+
+  if (!gameName) {
+    return 'Online Casino Game | TsadaBet'
+  }
+
+  if (gameSeoType.value === 'Online Casino Game') {
+    return `${gameName} Online Casino Game | TsadaBet`
+  }
+
+  return `${gameName} ${gameSeoType.value} Online | TsadaBet`
+})
+
+useSeoMeta({
+  title: () => gameSeoTitle.value,
+  ogTitle: () => gameSeoTitle.value,
+})
+
+const availableCurrencies = computed(() => {
+  return gameData.value?.data?.currencies ?? []
+})
+
+watch(availableCurrencies, (currencies) => {
+  if (currencies.length === 0) {
+    selectedCurrencyId.value = null
+
+    return
+  }
+
+  const hasSelected = currencies.some(currency => currency.id === selectedCurrencyId.value)
+
+  if (!hasSelected) {
+    selectedCurrencyId.value = currencies[0]?.id ?? null
+  }
+}, { immediate: true })
+
+const canPlay = computed(() => {
+  return isHydrated.value && isAuthenticated.value && selectedCurrencyId.value !== null
+})
+
+const canDemo = computed(() => selectedCurrencyId.value !== null)
+
+const resetSessionView = () => {
+  showIframe.value = false
+  sessionRedirectUrl.value = null
+}
+
+const startSession = async (sessionType: 'real' | 'demo') => {
+  if (!gameData.value?.data?.id || !selectedCurrencyId.value) {
+    sessionError.value = 'Please select a currency.'
+    return
+  }
+
+  if (sessionType === 'real' && !isAuthenticated.value) {
+    sessionError.value = 'Please login to play with real balance.'
+    return
+  }
+
+  isCreatingSession.value = true
+  sessionError.value = ''
+
+  try {
+    const isGuestDemo = sessionType === 'demo' && !isAuthenticated.value
+
+    const response = isGuestDemo
+      ? await $fetch<{ data: { redirect_url: string } }>('/api/public/sessions', {
+        method: 'POST',
+        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        body: {
+          game_id: gameData.value.data.id,
+          currency_id: selectedCurrencyId.value,
+          session_type: sessionType,
+        },
+      })
+      : await $fetch<{ data: { redirect_url: string } }>('/api/player/sessions', {
+        method: 'POST',
+        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        headers: authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined,
+        body: {
+          game_id: gameData.value.data.id,
+          currency_id: selectedCurrencyId.value,
+          session_type: sessionType,
+        },
+      })
+
+    const redirectUrl = response?.data?.redirect_url
+
+    if (!redirectUrl) {
+      sessionError.value = 'Session started, but no redirect URL was returned.'
+      return
+    }
+
+    sessionRedirectUrl.value = redirectUrl
+    showIframe.value = true
+  } catch (error: any) {
+    if (blockFromError(error)) {
+      return
+    }
+
+    sessionError.value = error?.data?.message ?? 'Failed to create game session.'
+    console.error(error)
+  } finally {
+    isCreatingSession.value = false
+  }
+}
+
+watch(slug, () => {
+  resetSessionView()
+  sessionError.value = ''
+})
+</script>
+
+<template>
+  <main class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+    <section
+      v-if="showIframe"
+      class="rounded-xl border border-slate-800 bg-slate-900"
+    >
+      <div class="h-[calc(100vh-11rem)] w-full bg-slate-950">
+        <iframe
+          v-if="sessionRedirectUrl"
+          :src="sessionRedirectUrl"
+          class="h-full w-full border-0"
+          title="Game iframe"
+          loading="eager"
+          allow="fullscreen"
+          referrerpolicy="no-referrer"
+        />
+
+        <div v-else class="flex h-full items-center justify-center text-sm text-slate-400">
+          Redirect URL is missing.
+        </div>
+      </div>
+
+      <footer class="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-3">
+        <h2 class="text-sm font-semibold text-slate-100">Game Session</h2>
+        <button
+          type="button"
+          class="rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
+          @click="resetSessionView"
+        >
+          Back to game
+        </button>
+      </footer>
+    </section>
+
+    <template v-else>
+    <div v-if="error" class="rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200">
+      Game not found
+    </div>
+
+    <div v-else-if="pending" class="text-sm text-slate-400">Loading game...</div>
+
+    <div v-else>
+      <section class="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+          <div class="mx-auto w-full max-w-md aspect-[2/3] overflow-hidden rounded-lg bg-gradient-to-br from-slate-700 to-slate-800">
+            <img
+              v-if="gameImageUrl"
+              :src="gameImageUrl"
+              :srcset="gameImageResponsiveSrcset"
+              sizes="(max-width: 1023px) 100vw, 50vw"
+              :alt="gameData.data.name"
+              class="h-full w-full object-cover"
+              loading="lazy"
+              decoding="async"
+            >
+          </div>
+
+          <div>
+            <h1 class="text-2xl font-bold leading-tight text-white sm:text-3xl">
+              {{ gameData?.data?.name ?? 'Game' }}
+            </h1>
+            <p class="mt-2 text-sm text-slate-400">
+              {{ gameData?.data?.publisher?.name ?? 'Unknown' }}
+            </p>
+
+            <div class="mt-4">
+              <label for="currency" class="mb-1 block text-sm text-slate-300">Currency</label>
+              <select
+                id="currency"
+                v-model="selectedCurrencyId"
+                :disabled="availableCurrencies.length === 0"
+                class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 outline-none transition focus:border-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option v-if="availableCurrencies.length === 0" :value="null">No currencies available</option>
+                <option
+                  v-for="currency in availableCurrencies"
+                  :key="currency.id"
+                  :value="currency.id"
+                >
+                  {{ currency.code }} - {{ currency.name }}
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="mt-4 flex w-full flex-col gap-3 sm:flex-row">
+        <button
+          v-if="isHydrated && isAuthenticated"
+          type="button"
+          :disabled="!canPlay || isCreatingSession"
+          class="w-full rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+          :class="{ 'cursor-not-allowed opacity-60 hover:bg-emerald-500': !canPlay || isCreatingSession }"
+          @click="startSession('real')"
+        >
+          {{ isCreatingSession ? 'Starting...' : 'Play' }}
+        </button>
+        <NuxtLink
+          v-else
+          to="/register"
+          class="w-full rounded-lg bg-emerald-500 px-5 py-3 text-center text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+        >
+          Register
+        </NuxtLink>
+        <button
+          type="button"
+          :disabled="!canDemo || isCreatingSession"
+          class="w-full rounded-lg border border-slate-700 bg-slate-800 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
+          :class="{ 'cursor-not-allowed opacity-60 hover:bg-slate-800 hover:border-slate-700': !canDemo || isCreatingSession }"
+          @click="startSession('demo')"
+        >
+          Demo
+        </button>
+      </div>
+
+      <p v-if="sessionError" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        {{ sessionError }}
+      </p>
+    </div>
+    </template>
+  </main>
+</template>

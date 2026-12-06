@@ -1,0 +1,28 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+.npm/
+.pnpm-store/
+
+# Nuxt
+.output/
+.nuxt/
+
+# PHP/Laravel
+vendor/
+storage/*.key
+bootstrap/cache/*.php
+
+# Logs
+*.log
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+
+# Docker volumes (if bind mounted locally)
+postgres-data/

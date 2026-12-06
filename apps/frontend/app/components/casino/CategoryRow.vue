@@ -1,0 +1,81 @@
+<script setup lang="ts">
+import type { GameImage } from '~/utils/gameImage'
+
+type LobbyGameItem = {
+  id: number | string
+  name: string
+  slug?: string | null
+  image_url?: string | null
+  images?: GameImage[]
+  badge?: string
+  publisher?: {
+    id?: number | string
+    name?: string | null
+    slug?: string | null
+  } | null
+}
+
+const props = defineProps<{
+  title: string
+  items: LobbyGameItem[]
+  categorySlug?: string
+}>()
+</script>
+
+<template>
+  <section class="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+    <div class="mb-3 flex items-center justify-between">
+      <h3 class="text-base font-semibold sm:text-lg">{{ props.title }}</h3>
+      <NuxtLink
+        :to="`/categories/${props.categorySlug}`"
+        class="text-xs uppercase tracking-wider text-emerald-400"
+      >
+        See all
+      </NuxtLink>
+    </div>
+
+    <div class="category-row-scroll no-scrollbar flex gap-4 overflow-x-auto pb-2">
+      <GameCard
+        v-for="game in props.items"
+        :key="game.id"
+        mode="row"
+        :game="game"
+      />
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.category-row-scroll {
+  scrollbar-width: none;
+}
+
+.category-row-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .category-row-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(16, 185, 129, 0.55) transparent;
+  }
+
+  .category-row-scroll::-webkit-scrollbar {
+    display: block;
+    height: 4px;
+  }
+
+  .category-row-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .category-row-scroll::-webkit-scrollbar-thumb {
+    background: rgba(16, 185, 129, 0.55);
+    border-radius: 9999px;
+  }
+
+  .category-row-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(52, 211, 153, 0.8);
+  }
+}
+</style>
