@@ -4,6 +4,10 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+### Added
+
+- A repeatable `casino setup` command for a single Ubuntu operator server, with PostgreSQL, automatic HTTPS, persistent configuration and scheduled database backups.
+
 ## 0.1.0 - 2026-12-06
 
 First public release of TsadaLabs Casino.

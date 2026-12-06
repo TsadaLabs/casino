@@ -1,0 +1,65 @@
+"""Regression tests for secret persistence and operator configuration."""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+REPO = Path(__file__).resolve().parents[2]
+loader = importlib.machinery.SourceFileLoader("casino_setup", str(REPO / "casino"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+setup = importlib.util.module_from_spec(spec)
+loader.exec_module(setup)
+
+
+def options():
+    return argparse.Namespace(domain="play.example.org", admin_domain=None, api_domain=None,
+                              ws_domain=None, database=None, proxy=None, backup_mount=None)
+
+
+class SetupTest(unittest.TestCase):
+    def test_lost_environment_never_replaces_database_password(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            root = Path(dirname)
+            with patch.object(setup, "ROOT", root), patch.object(setup, "docker_setup"), \
+                 patch.object(setup, "output", return_value="tsada-host_pgdata"):
+                with self.assertRaisesRegex(SystemExit, "Restore"):
+                    setup.prepare_host(options(), root)
+            self.assertFalse((root / "operator.env").exists())
+
+    def test_dns_failure_saves_private_credentials_before_retry(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            root = Path(dirname)
+            with patch.object(setup, "ROOT", root), patch.object(setup, "docker_setup"), \
+                 patch.object(setup, "output", return_value=""), \
+                 patch.object(setup.socket, "getaddrinfo", side_effect=setup.socket.gaierror):
+                with self.assertRaisesRegex(SystemExit, "DNS record"):
+                    setup.prepare_host(options(), root)
+            env = root / "operator.env"
+            self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+            self.assertIn("APP_KEY=base64:", env.read_text())
+            self.assertIn("API_DOMAIN=api.play.example.org", env.read_text())
+
+    def test_compose_preserves_external_password_and_overlay(self):
+        password = """with $dollar "quotes" 'apostrophe' and a \\ backslash #"""
+        config = setup.configure(options())
+        config.update(IMAGE_TAG="v0.1.0", POSTGRES_PASSWORD=password)
+        with tempfile.TemporaryDirectory() as dirname:
+            env = Path(dirname) / "operator.env"
+            env.write_text("".join(f"{k}={setup.dotenv_value(v)}\n" for k, v in config.items()))
+            args = ["docker", "compose", "--env-file", str(env), "-f", str(REPO / "docker-compose.yml"),
+                    "-f", str(REPO / "docker-compose.prod.yml"), "-f", str(REPO / "infra/operator/app.yaml")]
+            services = json.loads(subprocess.check_output(args + ["config", "--format", "json"]))["services"]
+            environment = subprocess.check_output(args + ["config", "--environment"], text=True)
+            self.assertIn("POSTGRES_PASSWORD=" + password, environment.splitlines())
+        self.assertEqual(services["nginx"]["ports"][0]["host_ip"], "127.0.0.1")
+        for service in ("api", "reverb", "api-worker", "api-worker-images"):
+            self.assertIn("operator", services[service]["networks"])
+
+
+if __name__ == "__main__":
+    unittest.main()

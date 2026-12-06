@@ -1,0 +1,12 @@
+{
+	admin off
+}
+
+{$APP_DOMAIN}, {$ADMIN_DOMAIN}, {$API_DOMAIN}, {$REVERB_DOMAIN} {
+	handle /.well-known/tsada-setup {
+		respond "{$SETUP_SITE_ID}" 200
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
+}

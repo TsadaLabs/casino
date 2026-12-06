@@ -27,6 +27,48 @@ nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and 
 | [apps/admin](apps/admin) | Operator application for player management, payments and site configuration |
 | [docker](docker), [infra/nginx](infra/nginx), [scripts](scripts) | Container builds, proxy configuration and development, deployment and test entry points |
 
+## Operator server setup
+
+From a checkout containing the `casino` command, prepare a dedicated Ubuntu Server 24.04 LTS VPS with systemd. The published v0.1.0 application images support Linux AMD64. Point the player domain and its `admin`, `api` and `ws` subdomains at the VPS and allow inbound TCP 80 and 443. For example, the four names for `play.example.com` are `play.example.com`, `admin.play.example.com`, `api.play.example.com` and `ws.play.example.com`. Use `--admin-domain`, `--api-domain` and `--ws-domain` for other names.
+
+```bash
+sudo ./casino setup --domain play.example.com
+```
+
+Setup installs Docker and the Compose plugin from Ubuntu packages when missing, enables the Docker service and creates the following persistent resources:
+
+- **PostgreSQL 17** with a private Docker network, a named data volume, two databases and a non-superuser application role. To use an existing PostgreSQL server instead, pass `--database external` on first setup. Supply two distinct databases on the same TLS-enabled server and a role with access to both public schemas. The bundled backup client supports PostgreSQL through major version 17.
+- **Caddy** on ports 80 and 443 with persistent certificates. Setup checks all four names over trusted HTTPS using a host-specific response. Caddy forwards normal traffic to the release's nginx on loopback port 8080. If the VPS already runs a TLS proxy, pass `--proxy external` and forward all four names to `127.0.0.1:8080`, preserving Host and WebSocket upgrades. In that mode the operator verifies TLS at the existing proxy.
+- **Operator configuration** at `/srv/tsada/operator.env`, readable only by root. Store a secure off-server copy, particularly the encryption key. Repeat `sudo ./casino setup` after an interruption. It preserves the credentials and database contents.
+- **Backups** in `/srv/tsada/backups`. Setup runs the first backup and enables `tsada-backup.timer` for daily dumps of both databases. Each completed directory contains two custom-format archives. Local backups are retained for at least seven days. To additionally copy backups to mounted off-server storage, run `sudo ./casino setup --backup-mount /mnt/operator-backups`. The service reports failure when that filesystem is unmounted. Configure retention at the backup destination.
+
+Inspect the schedule with `systemctl list-timers tsada-backup.timer` and the latest result with `journalctl -u tsada-backup.service`. To rehearse recovery, use `pg_restore --exit-on-error --no-owner` against **two new empty databases** and verify them with a separate installation using the saved operator configuration. The two dumps are taken sequentially. Pause writes and drain workers before taking a backup for a coordinated rollback.
+
+### Use the prepared server with a release
+
+Run the following commands in a root shell from the directory of the selected release. Set its exact image tag. Keep the generated overlay last so nginx binds to loopback and all database clients join the operator network.
+
+```bash
+set -e
+export IMAGE_TAG=v0.1.0
+dc() {
+  docker compose -p tsada --env-file /srv/tsada/operator.env \
+    -f docker-compose.yml -f docker-compose.prod.yml -f /srv/tsada/setup/app.yaml "$@"
+}
+dc config --quiet
+dc pull api frontend admin nginx redis
+dc run --rm --no-deps --pull never api php artisan migrate --force
+# First installation only:
+for seeder in CurrencySeeder CountrySeeder LanguageSeeder; do
+  dc run --rm --no-deps --pull never api php artisan db:seed --class="$seeder" --force
+done
+dc run --rm --no-deps --pull never api php artisan admin:create operator@example.com
+dc up -d --no-build --pull never
+dc ps
+```
+
+Verify the API at `https://<api-domain>/up`, the operator login, the player site and a WebSocket connection. On upgrades use the new checkout and its release notes with the same Compose project, overlay and operator configuration. Prepare images first, drain traffic and workers, stop the old application and back up both databases before applying migrations. Reuse the existing administrator and reference data. The separate `tsada-host` project keeps PostgreSQL, the backup schedule and TLS independent of application upgrades.
+
 ## Run locally
 
 Use Docker Engine with Compose v2, Make, Bash, OpenSSL and a PostgreSQL server reachable from the containers. Run application tooling inside Docker. The development stack expects two existing databases. Only the isolated test profile starts PostgreSQL itself.

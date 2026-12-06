@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the Tsada platform and provider databases
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=DOCKER_HOST=unix:///var/run/docker.sock
+ExecStart=/srv/tsada/setup/backup.sh
+UMask=0077

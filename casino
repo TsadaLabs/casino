@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Prepare the infrastructure for a single-server TsadaLabs installation."""
+
+import argparse
+import base64
+import fcntl
+import getpass
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+ROOT = Path("/srv/tsada")
+ASSETS = Path(__file__).resolve().parent / "infra/operator"
+DOMAIN_KEYS = ("APP_DOMAIN", "ADMIN_DOMAIN", "API_DOMAIN", "REVERB_DOMAIN")
+
+
+def fail(message):
+    raise SystemExit(message)
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def output(*args):
+    return run(*args, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def ask(label, default=None):
+    suffix = f" [{default}]" if default is not None else ""
+    value = input(f"{label}{suffix}: ").strip() or default
+    if not value:
+        fail(f"{label} is required.")
+    return value
+
+
+def domain(value):
+    value = value.lower().rstrip(".")
+    labels = value.split(".")
+    if len(value) > 253 or len(labels) < 2 or any(
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+        for label in labels
+    ):
+        fail(f"Invalid DNS name: {value}")
+    return value
+
+
+def configure(args):
+    app = domain(args.domain or ask("Player domain"))
+    hosts = [app, domain(args.admin_domain or f"admin.{app}"),
+             domain(args.api_domain or f"api.{app}"), domain(args.ws_domain or f"ws.{app}")]
+    if len(set(hosts)) != len(hosts):
+        fail("Each of the four sites needs a distinct DNS name.")
+
+    config = dict(zip(DOMAIN_KEYS, hosts))
+    config.update(
+        SETUP_DB_MODE=args.database or "managed", SETUP_PROXY_MODE=args.proxy or "caddy",
+        SETUP_SITE_ID=secrets.token_hex(12), IMAGE_REGISTRY="ghcr.io/tsadalabs",
+        APP_KEY="base64:" + base64.b64encode(secrets.token_bytes(32)).decode(),
+        REVERB_APP_ID="casino", REVERB_APP_KEY=secrets.token_hex(16),
+        REVERB_APP_SECRET=secrets.token_hex(32), TRACKING_INTERNAL_TOKEN=secrets.token_hex(32),
+        DB_HOST="postgres", DB_PORT="5432", POSTGRES_USER="casino_app",
+        POSTGRES_DB="casino", SLOTEGRATOR_DB_DATABASE="casino_slotegrator",
+        DB_SSLMODE="disable", SLOTEGRATOR_DB_SSLMODE="disable",
+    )
+    if config["SETUP_DB_MODE"] == "managed":
+        config.update(POSTGRES_PASSWORD=secrets.token_hex(32), SETUP_PG_ADMIN_PASSWORD=secrets.token_hex(32))
+    else:
+        config.update(DB_HOST=ask("PostgreSQL host"), DB_PORT=ask("PostgreSQL port", "5432"),
+                      POSTGRES_DB=ask("Platform database", "casino"),
+                      SLOTEGRATOR_DB_DATABASE=ask("Provider database", "casino_slotegrator"),
+                      POSTGRES_USER=ask("Application role", "casino_app"),
+                      POSTGRES_PASSWORD=getpass.getpass("Database password: "),
+                      DB_SSLMODE="require", SLOTEGRATOR_DB_SSLMODE="require")
+        if not config["DB_PORT"].isdigit() or not 1 <= int(config["DB_PORT"]) <= 65535:
+            fail("Invalid PostgreSQL port.")
+        if not config["POSTGRES_PASSWORD"] or config["POSTGRES_DB"] == config["SLOTEGRATOR_DB_DATABASE"]:
+            fail("Supply a password and two distinct existing databases.")
+    return config
+
+
+def atomic_write(path, data, mode):
+    # Keep partially written secrets and scripts out of the live installation.
+    if path.is_file() and not path.is_symlink() and path.read_bytes() == data and (path.stat().st_mode & 0o777) == mode:
+        return
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            os.fchmod(stream.fileno(), mode)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def dotenv_value(value):
+    if any(ord(c) < 32 for c in value):
+        fail("Settings must be single-line values.")
+    if re.fullmatch(r"[a-zA-Z0-9._:/+=-]+", value):
+        return value
+    return '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('$', '$$') + '"'
+
+
+def docker_setup():
+    if not shutil.which("docker") or subprocess.run(
+        ["docker", "compose", "version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    ).returncode:
+        print("Installing Ubuntu's Docker Engine and Compose plugin with apt.", flush=True)
+        run("apt-get", "update")
+        run("apt-get", "install", "-y", "--no-remove", "docker.io", "docker-compose-v2")
+    version = re.match(r"v?(\d+)\.(\d+)\.(\d+)", output("docker", "compose", "version", "--short"))
+    if not version or tuple(map(int, version.groups())) < (2, 24, 4):
+        fail("Install Docker Compose 2.24.4 or later for the application port override.")
+    run("systemctl", "enable", "--now", "docker.service")
+    run("docker", "info", "--format", "{{.ServerVersion}}")
+
+
+def private_directory(path):
+    if path.is_symlink():
+        fail(f"Use a root-owned directory at {path}.")
+    path.mkdir(mode=0o700, exist_ok=True)
+    stat = path.stat()
+    if stat.st_uid != 0 or stat.st_mode & 0o022:
+        fail(f"{path} must be owned by root and writable only by root.")
+
+
+def setup(args):
+    if sys.platform != "linux" or os.geteuid() != 0:
+        fail("Run sudo ./casino setup on the Ubuntu VPS.")
+    release = Path("/etc/os-release").read_text().splitlines()
+    if not ("ID=ubuntu" in release and 'VERSION_ID="24.04"' in release):
+        fail("This setup supports Ubuntu Server 24.04 LTS.")
+    # Do not let an exported Compose variable or Docker context select another installation.
+    os.environ.clear()
+    os.environ.update(PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                      HOME="/root", LANG="C.UTF-8", DOCKER_HOST="unix:///var/run/docker.sock")
+    os.umask(0o077)
+    private_directory(ROOT)
+    target = ROOT / "setup"
+    private_directory(target)
+    private_directory(ROOT / "backups")
+    with (target / ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fail("Another casino setup is running.")
+        prepare_host(args, target)
+
+
+def prepare_host(args, target):
+    env = ROOT / "operator.env"
+    if env.is_symlink():
+        fail(f"Expected a regular private file at {env}.")
+    if shutil.disk_usage(ROOT).free < 1024**3:
+        fail(f"Less than 1 GiB free at {ROOT}; free space before setup.")
+    docker_setup()
+    if env.exists():
+        if not env.is_file() or env.stat().st_uid != 0 or env.stat().st_mode & 0o077:
+            fail(f"Set {env} to root ownership and mode 600.")
+        # Only read installer-owned, plain identifiers. Compose parses passwords and other values.
+        settings = dict(line.split("=", 1) for line in env.read_text().splitlines() if "=" in line)
+        if settings.get("SETUP_DB_MODE") not in ("managed", "external") or settings.get("SETUP_PROXY_MODE") not in ("caddy", "external"):
+            fail(f"Existing {env} is not a setup-generated configuration; leaving it intact.")
+        for key, requested in zip(DOMAIN_KEYS + ("SETUP_DB_MODE", "SETUP_PROXY_MODE"),
+                                  (args.domain, args.admin_domain, args.api_domain, args.ws_domain, args.database, args.proxy)):
+            if requested and requested != settings.get(key):
+                fail(f"{key} differs from the saved installation. Reuse the existing settings.")
+    else:
+        volumes = output("docker", "volume", "ls", "--format", "{{.Name}}").splitlines()
+        if (target / "compose.yaml").exists() or "tsada-host_pgdata" in volumes:
+            fail(f"Existing server setup found. Restore {env} from backup before continuing.")
+        settings = configure(args)
+        content = "".join(f"{key}={dotenv_value(value)}\n" for key, value in settings.items())
+        atomic_write(env, content.encode(), 0o600)
+    if not all(settings.get(key) for key in (*DOMAIN_KEYS, "SETUP_SITE_ID", "APP_KEY", "REVERB_APP_SECRET", "REVERB_APP_KEY", "REVERB_APP_ID", "TRACKING_INTERNAL_TOKEN")):
+        fail(f"Required settings are missing. Restore {env} from backup.")
+    hosts = [domain(settings[key]) for key in DOMAIN_KEYS]
+    for host in hosts:
+        try:
+            socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        except socket.gaierror:
+            fail(f"Create a DNS record for {host} pointing to this VPS, then repeat setup.")
+    for name in ("compose.yaml", "app.yaml", "Caddyfile", "backup.sh"):
+        atomic_write(target / name, (ASSETS / name).read_bytes(), 0o700 if name.endswith(".sh") else 0o600)
+    compose = ["docker", "compose", "-p", "tsada-host", "--env-file", str(env), "-f", str(target / "compose.yaml")]
+    run(*compose, "config", "--quiet")
+    application_ports = output("docker", "ps", "--filter", "label=com.docker.compose.project=tsada",
+                               "--filter", "label=com.docker.compose.service=nginx", "--format", "{{.Ports}}")
+    if ":8080->80/tcp" not in application_ports:
+        require_port("127.0.0.1", 8080, "Reserve port 8080 for the release nginx.")
+    if settings["SETUP_PROXY_MODE"] == "caddy" and not output(*compose, "ps", "--status", "running", "-q", "caddy"):
+        for port in (80, 443):
+            require_port("", port, f"Free the port or set SETUP_PROXY_MODE=external in {env} to use your proxy.")
+    if settings["SETUP_DB_MODE"] == "managed":
+        run(*compose, "up", "-d", "--wait", "postgres")
+        with (ASSETS / "bootstrap.sql").open("rb") as sql:
+            run(*compose, "exec", "-T", "postgres", "psql", "-X", "-v", "ON_ERROR_STOP=1",
+                "-U", "postgres", "-d", "postgres", stdin=sql)
+    with (ASSETS / "check-databases.sh").open("rb") as check:
+        run(*compose, "run", "--rm", "-T", "--no-deps", "db-client", "sh", "-es", stdin=check)
+    if settings["SETUP_PROXY_MODE"] == "caddy":
+        run(*compose, "up", "-d", "caddy")
+        verify_https(hosts, settings["SETUP_SITE_ID"])
+    else:
+        print("Configure your HTTPS proxy for the four domains, including WebSocket, to 127.0.0.1:8080.")
+    mount_file = target / "backup-mount"
+    saved_mount = mount_file.read_text() if mount_file.is_file() else None
+    backup_mount = args.backup_mount or saved_mount
+    backup_dirs = [ROOT / "backups"]
+    if backup_mount:
+        mount = Path(backup_mount).resolve()
+        if mount == Path("/") or subprocess.run(["mountpoint", "-q", str(mount)]).returncode:
+            fail(f"{mount} must be an existing mounted backup filesystem.")
+        atomic_write(mount_file, str(mount).encode(), 0o600)
+        backup_dirs.append(mount / "tsada-database-backups")
+    for name in ("tsada-backup.service", "tsada-backup.timer"):
+        atomic_write(Path("/etc/systemd/system") / name, (ASSETS / name).read_bytes(), 0o644)
+    run("systemctl", "daemon-reload")
+    if any(not any(directory.glob("????????T??????Z/PROVIDER_DB.dump")) for directory in backup_dirs):
+        run("systemctl", "start", "tsada-backup.service")
+    run("systemctl", "enable", "--now", "tsada-backup.timer")
+    print(f"Server ready. Settings: {env}. Release Compose overlay: {target / 'app.yaml'}.")
+    print(f"Daily database backups: {ROOT / 'backups'}.")
+    if mount_file.exists():
+        print(f"Backup copies also go to the mounted filesystem at {mount_file.read_text()}.")
+    else:
+        print("To add off-server copies, mount backup storage and repeat setup with --backup-mount PATH.")
+    print("Next: deploy a release using the commands in README.md (Operator server setup).")
+
+
+def require_port(address, port, hint):
+    with socket.socket() as sock:
+        try:
+            sock.bind((address, port))
+        except OSError as exc:
+            fail(f"TCP port {port} is unavailable ({exc}). {hint}")
+
+
+def verify_https(hosts, site_id):
+    pending = set(hosts)
+    deadline = time.monotonic() + 120
+    while pending and time.monotonic() < deadline:
+        for host in sorted(pending):
+            try:
+                url = f"https://{host}/.well-known/tsada-setup"
+                with urllib.request.urlopen(url, timeout=4) as response:
+                    if response.geturl() == url and response.read(128) == site_id.encode():
+                        pending.remove(host)
+            except (OSError, urllib.error.URLError):
+                pass
+        if pending:
+            time.sleep(2)
+    if pending:
+        fail(f"HTTPS pending for {', '.join(sorted(pending))}. Check DNS, inbound TCP 80/443 and Caddy logs, then repeat setup.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    command = sub.add_parser("setup", help="prepare an Ubuntu 24.04 operator server")
+    command.add_argument("--domain", help="player hostname (prompted on first run)")
+    command.add_argument("--admin-domain")
+    command.add_argument("--api-domain")
+    command.add_argument("--ws-domain")
+    command.add_argument("--backup-mount", metavar="PATH", help="also copy completed backups to this mounted filesystem")
+    command.add_argument("--database", choices=["managed", "external"], help="default: managed PostgreSQL 17")
+    command.add_argument("--proxy", choices=["caddy", "external"], help="default: Caddy automatic HTTPS")
+    args = parser.parse_args()
+    try:
+        setup(args)
+    except (subprocess.CalledProcessError, EOFError, KeyboardInterrupt):
+        fail("Setup interrupted or a command failed. Correct the error above and repeat setup.")
+
+
+if __name__ == "__main__":
+    main()

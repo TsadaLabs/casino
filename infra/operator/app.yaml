@@ -1,0 +1,17 @@
+# Apply after the release's base and production Compose files.
+services:
+  nginx:
+    ports: !override ["127.0.0.1:8080:80"]
+  api:
+    networks: [operator]
+  api-worker:
+    networks: [operator]
+  api-worker-images:
+    networks: [operator]
+  reverb:
+    networks: [operator]
+
+networks:
+  operator:
+    external: true
+    name: tsada-host_operator
