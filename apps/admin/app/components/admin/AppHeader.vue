@@ -13,6 +13,20 @@ defineEmits<{
 }>()
 
 const { isDemoModeEnabled } = useDemoMode()
+const { report, request, error } = useCasinoUpdates()
+let timer: ReturnType<typeof setInterval>
+
+onMounted(() => {
+  if (isDemoModeEnabled.value) return
+  void request()
+  timer = setInterval(() => { void request() }, 300000)
+})
+
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  report.value = null
+  error.value = ''
+})
 </script>
 
 <template>
@@ -32,6 +46,14 @@ const { isDemoModeEnabled } = useDemoMode()
       </div>
 
       <div class="flex items-center gap-3">
+        <NuxtLink
+          v-if="report?.available && report.release"
+          to="/settings/updates"
+          class="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+        >
+          <span class="hidden sm:inline">{{ report.scheduled_at ? 'Scheduled' : 'Update' }}</span>
+          {{ report.release.version }}
+        </NuxtLink>
         <div class="hidden text-right sm:block">
           <p class="text-sm font-medium leading-none text-white">{{ userName || 'Admin' }}</p>
           <p class="mt-1 text-xs text-zinc-400">{{ userEmail || 'admin@tsadalabs.com' }}</p>

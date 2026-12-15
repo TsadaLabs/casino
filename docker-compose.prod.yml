@@ -11,6 +11,7 @@ services:
     image: ${IMAGE_REGISTRY}/tsada-api:${IMAGE_TAG}
     restart: unless-stopped
     environment: &api_prod_env
+      CASINO_VERSION: ${IMAGE_TAG}
       APP_KEY: ${APP_KEY:?Set APP_KEY in the production environment}
       APP_ENV: production
       APP_URL: https://${API_DOMAIN}

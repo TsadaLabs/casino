@@ -191,8 +191,11 @@ def prepare_host(args, target):
             socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
         except socket.gaierror:
             fail(f"Create a DNS record for {host} pointing to this VPS, then repeat setup.")
+    proxy_file = target / "Caddyfile"
+    proxy_changed = not proxy_file.exists() or proxy_file.read_bytes() != (ASSETS / "Caddyfile").read_bytes()
     for name in ("compose.yaml", "app.yaml", "Caddyfile", "backup.sh"):
         atomic_write(target / name, (ASSETS / name).read_bytes(), 0o700 if name.endswith(".sh") else 0o600)
+    install_updater(args, target)
     compose = ["docker", "compose", "-p", "tsada-host", "--env-file", str(env), "-f", str(target / "compose.yaml")]
     run(*compose, "config", "--quiet")
     application_ports = output("docker", "ps", "--filter", "label=com.docker.compose.project=tsada",
@@ -210,7 +213,8 @@ def prepare_host(args, target):
     with (ASSETS / "check-databases.sh").open("rb") as check:
         run(*compose, "run", "--rm", "-T", "--no-deps", "db-client", "sh", "-es", stdin=check)
     if settings["SETUP_PROXY_MODE"] == "caddy":
-        run(*compose, "up", "-d", "caddy")
+        # A bind-mounted file replaced atomically needs a new container mount.
+        run(*compose, "up", "-d", *(["--force-recreate"] if proxy_changed else []), "caddy")
         verify_https(hosts, settings["SETUP_SITE_ID"])
     else:
         print("Configure your HTTPS proxy for the four domains, including WebSocket, to 127.0.0.1:8080.")
@@ -224,12 +228,14 @@ def prepare_host(args, target):
             fail(f"{mount} must be an existing mounted backup filesystem.")
         atomic_write(mount_file, str(mount).encode(), 0o600)
         backup_dirs.append(mount / "tsada-database-backups")
-    for name in ("tsada-backup.service", "tsada-backup.timer"):
+    for name in ("tsada-backup.service", "tsada-backup.timer", "tsada-updater.service"):
         atomic_write(Path("/etc/systemd/system") / name, (ASSETS / name).read_bytes(), 0o644)
     run("systemctl", "daemon-reload")
     if any(not any(directory.glob("????????T??????Z/PROVIDER_DB.dump")) for directory in backup_dirs):
         run("systemctl", "start", "tsada-backup.service")
     run("systemctl", "enable", "--now", "tsada-backup.timer")
+    run("systemctl", "enable", "tsada-updater.service")
+    run("systemctl", "restart", "tsada-updater.service")
     print(f"Server ready. Settings: {env}. Release Compose overlay: {target / 'app.yaml'}.")
     print(f"Daily database backups: {ROOT / 'backups'}.")
     if mount_file.exists():
@@ -237,6 +243,31 @@ def prepare_host(args, target):
     else:
         print("To add off-server copies, mount backup storage and repeat setup with --backup-mount PATH.")
     print("Next: deploy a release using the commands in README.md (Operator server setup).")
+
+
+def install_updater(args, target):
+    control = ROOT / "control"
+    progress = ROOT / "progress"
+    private_directory(control)
+    private_directory(progress)
+    if not (control / "requests.lock").exists():
+        atomic_write(control / "requests.lock", b"", 0o600)
+    if not (progress / "status.html").exists():
+        atomic_write(progress / "status.html", b"No update in progress.", 0o600)
+    if args.update_owner_id is not None:
+        if args.update_owner_id < 1:
+            fail("Use a positive verified administrator ID.")
+        atomic_write(control / "owner", str(args.update_owner_id).encode(), 0o600)
+    if args.release_key:
+        key = Path(args.release_key).read_bytes()
+        run("openssl", "pkey", "-pubin", "-noout", input=key)
+        atomic_write(target / "release.pem", key, 0o600)
+    if args.provider_retries_confirmed:
+        atomic_write(target / "provider-retries", b"confirmed", 0o600)
+    for name in ("releases.py", "deployment.py", "updater.py"):
+        atomic_write(target / name, (ASSETS / name).read_bytes(), 0o600)
+    for name in ("docker-compose.yml", "docker-compose.prod.yml"):
+        atomic_write(target / name, (ASSETS.parent.parent / name).read_bytes(), 0o600)
 
 
 def require_port(address, port, hint):
@@ -276,6 +307,10 @@ def main():
     command.add_argument("--backup-mount", metavar="PATH", help="also copy completed backups to this mounted filesystem")
     command.add_argument("--database", choices=["managed", "external"], help="default: managed PostgreSQL 17")
     command.add_argument("--proxy", choices=["caddy", "external"], help="default: Caddy automatic HTTPS")
+    command.add_argument("--update-owner-id", type=int, help="verified administrator ID allowed to install updates")
+    command.add_argument("--release-key", metavar="PEM", help="trusted release signing public key")
+    command.add_argument("--provider-retries-confirmed", action="store_true",
+                         help="confirm providers support maintenance and retry failed callbacks")
     args = parser.parse_args()
     try:
         setup(args)

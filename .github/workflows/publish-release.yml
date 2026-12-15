@@ -12,7 +12,17 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests/operator
+      - run: docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test run --rm --no-deps api-test composer install --no-interaction --prefer-dist
+      - run: ./scripts/test-safe.sh
+      - run: docker compose -f docker-compose.yml -f docker-compose.override.yml run --rm --no-deps admin sh -ec 'npm ci --include=optional && node --experimental-strip-types --test tests/*.test.mjs'
+
   build-and-push:
+    needs: test
     permissions:
       contents: read
       packages: write
@@ -52,6 +62,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push ${{ matrix.service }}
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -60,3 +71,40 @@ jobs:
           tags: |
             ${{ env.IMAGE_REGISTRY }}/${{ matrix.image }}:${{ github.ref_name }}
             ${{ env.IMAGE_REGISTRY }}/${{ matrix.image }}:latest
+          labels: org.opencontainers.image.version=${{ github.ref_name }}
+
+      - run: echo "${{ steps.build.outputs.digest }}" > "${{ matrix.service }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.service }}
+          path: ${{ matrix.service }}
+
+  publish:
+    needs: build-and-push
+    if: github.repository == 'TsadaLabs/casino' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digests
+      - name: Create manifest and release notes
+        run: python3 infra/operator/releases.py "$GITHUB_REF_NAME" v0.1.0 digests
+      - name: Sign release manifest
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          test -n "$SIGNING_KEY"
+          openssl dgst -sha256 -sign <(printf '%s\n' "$SIGNING_KEY") -out release.json.sig release.json
+      - name: Publish only after all assets have been uploaded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md release.json release.json.sig
+          gh release edit "$GITHUB_REF_NAME" --draft=false

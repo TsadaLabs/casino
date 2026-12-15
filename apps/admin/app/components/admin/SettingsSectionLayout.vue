@@ -6,6 +6,7 @@ const settingsMenu = [
   { label: 'Branding', to: '/settings/branding' },
   { label: 'Email', to: '/settings/email' },
   { label: 'Security', to: '/settings/security' },
+  { label: 'Updates', to: '/settings/updates' },
   { label: 'Currencies', to: '/settings/currencies' },
   { label: 'Countries', to: '/settings/countries' },
   { label: 'Languages', to: '/settings/languages' },

@@ -3,6 +3,7 @@
 use App\Exceptions\CountryBlockedException;
 use App\Http\Middleware\EnsureCountryIsAllowed;
 use App\Http\Middleware\EnsureInternalTrackingRequest;
+use App\Http\Middleware\UpdateMaintenance;
 use App\Settings\GeneralSettings;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(UpdateMaintenance::class);
+
         $middleware->alias([
             'geo-block' => EnsureCountryIsAllowed::class,
             'internal-tracking' => EnsureInternalTrackingRequest::class,

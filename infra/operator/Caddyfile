@@ -6,6 +6,20 @@
 	handle /.well-known/tsada-setup {
 		respond "{$SETUP_SITE_ID}" 200
 	}
+	handle /.well-known/tsada-update {
+		header Cache-Control no-store
+		root * /srv/progress
+		rewrite * /status.html
+		file_server
+	}
+	@closed file {
+		root /srv/progress
+		try_files /closed
+	}
+	handle @closed {
+		header Retry-After 60
+		respond "Scheduled maintenance. Please try again shortly." 503
+	}
 	handle {
 		reverse_proxy 127.0.0.1:8080
 	}

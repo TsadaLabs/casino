@@ -4,6 +4,10 @@ services:
     ports: !override ["127.0.0.1:8080:80"]
   api:
     networks: [operator]
+    environment:
+      TSADA_MANAGED: "true"
+    volumes:
+      - /srv/tsada/control:/run/tsada:ro
   api-worker:
     networks: [operator]
   api-worker-images:

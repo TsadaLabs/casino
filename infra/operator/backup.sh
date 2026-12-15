@@ -6,6 +6,10 @@ root=$(cd .. && pwd)
 mkdir -p "$root/backups"
 exec 9>"$root/backups/.lock"
 flock -n 9 || { echo "Another backup is running" >&2; exit 1; }
+if [[ -f "$root/control/closed" && "${1:-}" != "--upgrade" ]]; then
+  echo "Skipping scheduled backup during deployment maintenance." >&2
+  exit 0
+fi
 
 tmp=$(mktemp -d "$root/backups/.partial.XXXXXXXX")
 remote_tmp=
@@ -33,3 +37,4 @@ if [[ -f backup-mount ]]; then
   cp "$root/backups/$stamp/"*.dump "$remote_tmp/"
   mv -T "$remote_tmp" "$destination/$stamp"
 fi
+printf '%s\n' "$stamp"

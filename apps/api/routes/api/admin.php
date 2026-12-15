@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\Admin\AdminRuleTagOutcomeController;
 use App\Http\Controllers\Api\Admin\AdminSecuritySettingsController;
 use App\Http\Controllers\Api\Admin\AdminTagController;
 use App\Http\Controllers\Api\Admin\AdminTransactionController;
+use App\Http\Controllers\Api\Admin\AdminUpdateController;
 use App\Http\Controllers\Api\Admin\AdminWithdrawalRequestController;
 use App\Http\Controllers\Api\Admin\AdminWithdrawalSettingsController;
 use App\Http\Controllers\Api\Admin\AdminUserTagController;
@@ -66,6 +67,9 @@ Route::middleware(['auth:sanctum', EnsureUserIsAdmin::class])->group(function ()
 	Route::apiResource('countries', AdminCountryController::class);
 	Route::apiResource('languages', AdminLanguageController::class);
 	Route::get('settings/general', [AdminGeneralSettingsController::class, 'show']);
+	Route::get('settings/updates', AdminUpdateController::class)->middleware('throttle:90,1,updates-read');
+	Route::post('settings/updates/{action}', AdminUpdateController::class)
+		->whereIn('action', ['check', 'prepare', 'install', 'cancel'])->middleware('throttle:5,1,updates-write');
 	Route::put('settings/general', [AdminGeneralSettingsController::class, 'update']);
 	Route::get('settings/email-sender', [AdminEmailSenderSettingsController::class, 'show']);
 	Route::put('settings/email-sender', [AdminEmailSenderSettingsController::class, 'update']);

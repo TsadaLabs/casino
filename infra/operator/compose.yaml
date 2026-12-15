@@ -43,6 +43,7 @@ services:
       SETUP_SITE_ID: ${SETUP_SITE_ID:?}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../progress:/srv/progress:ro
       - certificates:/data
       - caddy_config:/config
 

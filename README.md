@@ -69,6 +69,24 @@ dc ps
 
 Verify the API at `https://<api-domain>/up`, the operator login, the player site and a WebSocket connection. On upgrades use the new checkout and its release notes with the same Compose project, overlay and operator configuration. Prepare images first, drain traffic and workers, stop the old application and back up both databases before applying migrations. Reuse the existing administrator and reference data. The separate `tsada-host` project keeps PostgreSQL, the backup schedule and TLS independent of application upgrades.
 
+### Dashboard updates
+
+The first updater-capable version must be installed manually using the release procedure above. The original v0.1.0 images lack the required API and image labels. Run setup from the matching checkout before starting that release. The updater supports a single managed Compose project with the bundled Caddy proxy. It uses outbound HTTPS to GitHub Releases and GHCR, a private Unix socket mounted only in the API, and a systemd service outside the release containers. There is no public management port.
+
+Setup enables stable release checks every six hours. Verified admins can open **Settings → Updates** or use the header notification. The demo and unmanaged stacks cannot install updates. To enable installation, provision a trusted release verification public key obtained independently from the publisher and specify the numeric ID of an existing verified administrator. Repeat setup with the same operator configuration.
+
+```bash
+sudo ./casino setup --release-key /path/to/release-public.pem --update-owner-id "$ADMIN_ID"
+```
+
+Only add `--provider-retries-confirmed` after confirming your providers' maintenance procedures and redelivery behavior, including renewed authentication for expired requests. This confirmation persists on the host. A site with active payment or gaming providers or wallet addresses is blocked until confirmation. During draining, Cpay and Slotegrator settlements still reach their authenticated handlers. During the final write freeze, requests receive HTTP 503 and Retry-After. The updater does not store callbacks received during this freeze. If delivery cannot be guaranteed, coordinate a manual window with the providers instead. Reassess this setting when changing providers.
+
+Use **Check for updates** and **Run preflight**. The owner confirms their password to install immediately or schedule a local time within seven days. Confirmation expires after 15 minutes. A scheduled installation rechecks the owner, signed release, exact image digests, migration count, database connections and disk space. A missed window of more than five minutes is cancelled. Different Compose files or an unsupported source version require a manual upgrade. The updater never downloads or executes release-supplied host scripts. Keep the existing keys, operator environment and host services.
+
+The status page at `/.well-known/tsada-update` remains available through Caddy. It displays the current phase only. The private dashboard retains the last 30 installation results. New operations pause before both databases are backed up. Open bets, payments in flight, queued jobs or an unsuccessful backup stop the update. The previous application can restart automatically until migration starts. After migration starts, a failure keeps maintenance enabled. No database is automatically restored.
+
+For interrupted deployments, inspect the systemd journal and private update state. Verify both databases, reconcile external transactions and use the matching release and credentials. If restoration is needed, rehearse it against fresh databases and reconcile any writes after the backup first. The previous and candidate image overrides are kept separately from the active override in the operator directory. Once a complete matching stack is running and verified, stop the updater service, run `sudo python3 /srv/tsada/setup/updater.py acknowledge-recovery <verified-version>` and start the service again. This root-only action checks services before reopening traffic. Never clear a maintenance marker to bypass a failed check.
+
 ## Run locally
 
 Use Docker Engine with Compose v2, Make, Bash, OpenSSL and a PostgreSQL server reachable from the containers. Run application tooling inside Docker. The development stack expects two existing databases. Only the isolated test profile starts PostgreSQL itself.

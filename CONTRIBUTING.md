@@ -20,6 +20,14 @@ Add a timestamped migration for schema changes. Use the correct connection for m
 
 Use integer minor units and currency precision. Route financial writes through existing ledger and settlement services. Preserve locking, transaction boundaries, replay protection, audit records and reconciliation links. Review authentication, admin permissions, webhook validation, country restrictions and responsible gambling controls for affected paths.
 
+## Publishing updater-compatible releases
+
+Stable tags use `vMAJOR.MINOR.PATCH`. Before tagging, move the notes to a dated `## MAJOR.MINOR.PATCH - YYYY-MM-DD` changelog section. Review the minimum supported source version in the release workflow and raise it for upgrades that require an intermediate version. Changes to the Compose files require an operator-managed setup upgrade.
+
+The official workflow requires the protected Actions secret `RELEASE_SIGNING_KEY` containing a PEM RSA private key. Restrict signing to trusted maintainers and protected release tags. Distribute the corresponding public key independently to operators and verify its fingerprint before enabling installs. Never commit the private key. Provision a replacement public key on the host before switching signing keys.
+
+The workflow runs the operator, API and admin tests, publishes four version-labelled images, signs the manifest containing the immutable image digests, Compose checksums and release notes, and publishes the GitHub release after both assets are uploaded. An unsigned release is informational only. Rehearse upgrades and failure recovery on disposable copies of both databases before release.
+
 ## AI assistance and contribution rights
 
 AI-assisted contributions are welcome. Understand every change, inspect generated code and dependencies, test the implementation, and take responsibility for its correctness and security. Remove unrelated changes. Submit only work you have the right to contribute and identify material from other sources with its licence and notices.

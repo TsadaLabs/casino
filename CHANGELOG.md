@@ -7,6 +7,7 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 ### Added
 
 - A repeatable `casino setup` command for a single Ubuntu operator server, with PostgreSQL, automatic HTTPS, persistent configuration and scheduled database backups.
+- Stable update notifications, signed release manifests and owner-confirmed immediate or scheduled updates for managed installations. The initial upgrade requires a manual installation and a trusted release public key. See [Dashboard updates](README.md#dashboard-updates).
 
 ## 0.1.0 - 2026-12-06
 
