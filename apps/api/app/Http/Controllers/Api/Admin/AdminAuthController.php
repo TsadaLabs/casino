@@ -20,6 +20,16 @@ class AdminAuthController extends Controller
 {
     private const OTP_CACHE_KEY_PREFIX = 'admin_registration_otp:';
 
+    public function me(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasVerifiedEmail(), 403, 'Email verification is required.');
+
+        return response()->json([
+            'data' => ['user' => $user->only(['id', 'email', 'role'])],
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([

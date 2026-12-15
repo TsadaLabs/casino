@@ -36,6 +36,46 @@ class AdminAuthTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 1);
     }
 
+    public function test_admin_session_returns_only_the_current_verified_admin(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $token = $admin->createToken('test-admin')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/admin/me')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertExactJson(['data' => ['user' => [
+                'id' => $admin->id,
+                'email' => $admin->email,
+                'role' => 'admin',
+            ]]]);
+    }
+
+    public function test_admin_session_rejects_a_revoked_token(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $token = $admin->createToken('test-admin');
+        $token->accessToken->delete();
+
+        $this->withToken($token->plainTextToken)->getJson('/api/admin/me')->assertUnauthorized();
+    }
+
+    public function test_admin_session_rejects_a_player_token(): void
+    {
+        $player = User::factory()->create(['role' => 'player']);
+
+        $this->withToken($player->createToken('test-player')->plainTextToken)
+            ->getJson('/api/admin/me')->assertForbidden();
+    }
+
+    public function test_admin_session_rejects_an_unverified_admin(): void
+    {
+        $admin = User::factory()->unverified()->create(['role' => 'admin']);
+
+        $this->withToken($admin->createToken('test-admin')->plainTextToken)
+            ->getJson('/api/admin/me')->assertForbidden();
+    }
+
     public function test_unverified_admin_cannot_login(): void
     {
         User::factory()->unverified()->create([

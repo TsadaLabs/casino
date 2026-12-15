@@ -41,6 +41,7 @@ Route::post('/verify-otp', [AdminAuthController::class, 'verifyOtp']);
 Route::post('/resend-otp', [AdminAuthController::class, 'resendOtp']);
 
 Route::middleware(['auth:sanctum', EnsureUserIsAdmin::class])->group(function (): void {
+	Route::get('me', [AdminAuthController::class, 'me']);
 	Route::get('players', [AdminPlayerController::class, 'index']);
 	Route::get('players/{player}', [AdminPlayerController::class, 'show']);
 	Route::get('players/{player}/wallets', [AdminPlayerController::class, 'wallets']);

@@ -4,6 +4,17 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-15
+
+### Fixed
+
+- The admin dashboard checks saved sessions with the protected `GET /api/admin/me` endpoint before showing the dashboard or connecting to private channels. Deploy the API before the admin app.
+- The player app now verifies saved sessions before displaying account details or connecting to authenticated channels. Expired tokens are removed on HTTP 401.
+
+### Upgrading
+
+Managed v0.2.0 installations can update from Settings → Updates. Earlier installations need a [manual upgrade](https://github.com/TsadaLabs/casino/blob/v0.2.1/README.md#dashboard-updates). Back up both databases and preserve the existing configuration. No new database migrations are required since v0.1.0.
+
 ## 0.2.0 - 2026-12-15
 
 ### Added

@@ -35,7 +35,7 @@ type GameShowResponse = {
 
 const route = useRoute()
 const config = useRuntimeConfig()
-const { isAuthenticated, authHeader, initializeFromStorage } = usePlayerAuth()
+const { isAuthenticated, authHeader } = usePlayerAuth()
 const { blockFromError } = useCountryBlocking()
 const selectedCurrencyId = ref<number | null>(null)
 const isHydrated = ref(false)
@@ -45,7 +45,6 @@ const sessionRedirectUrl = ref<string | null>(null)
 const showIframe = ref(false)
 
 onMounted(() => {
-  initializeFromStorage()
   isHydrated.value = true
 })
 

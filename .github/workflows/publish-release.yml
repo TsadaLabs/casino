@@ -21,6 +21,7 @@ jobs:
       - run: touch apps/api/.env.testing
       - run: ./scripts/test-safe.sh
       - run: docker compose -f docker-compose.yml -f docker-compose.override.yml run --rm --no-deps admin sh -ec 'npm ci --include=optional && node --experimental-strip-types --test tests/*.test.mjs'
+      - run: docker compose -f docker-compose.yml -f docker-compose.override.yml run --rm --no-deps frontend sh -ec 'npm ci --include=optional && node --experimental-strip-types --test tests/*.test.mjs'
 
   build-and-push:
     needs: test

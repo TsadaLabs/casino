@@ -94,58 +94,55 @@ export const usePlayerAuth = () => {
 
   const player = useState<Player | null>('auth-player', () => null)
   const token = useState<string | null>('auth-token', () => null)
-  const initialized = useState<boolean>('auth-initialized', () => false)
-
-  const persist = () => {
-    if (!import.meta.client) {
-      return
-    }
-
-    if (player.value) {
-      localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify(player.value))
-    } else {
-      localStorage.removeItem(PLAYER_STORAGE_KEY)
-    }
-
-    if (token.value) {
-      localStorage.setItem(TOKEN_STORAGE_KEY, token.value)
-    } else {
-      localStorage.removeItem(TOKEN_STORAGE_KEY)
-    }
-  }
-
-  const initializeFromStorage = () => {
-    if (!import.meta.client || initialized.value) {
-      return
-    }
-
-    const rawPlayer = localStorage.getItem(PLAYER_STORAGE_KEY)
-    const rawToken = localStorage.getItem(TOKEN_STORAGE_KEY)
-
-    if (rawPlayer) {
-      try {
-        player.value = JSON.parse(rawPlayer) as Player
-      } catch {
-        player.value = null
-      }
-    }
-
-    token.value = rawToken
-    initialized.value = true
-  }
 
   const setAuth = (payload: AuthResponse['data']) => {
     player.value = payload.user
     token.value = payload.token
-    persist()
+    localStorage.setItem(TOKEN_STORAGE_KEY, payload.token)
   }
 
-  const setPlayer = (value: Player) => {
-    player.value = {
-      ...player.value,
-      ...value,
+  const logout = (sessionToken = token.value) => {
+    if (localStorage.getItem(TOKEN_STORAGE_KEY) === sessionToken) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY)
     }
-    persist()
+    if (token.value === sessionToken) {
+      player.value = null
+      token.value = null
+    }
+  }
+
+  const refreshPlayer = async (sessionToken = token.value) => {
+    if (!sessionToken) {
+      return
+    }
+
+    try {
+      const response = await $fetch<PlayerMeResponse>('/api/player/me', {
+        baseURL: config.public.apiBaseUrl,
+        headers: { Accept: 'application/json', Authorization: `Bearer ${sessionToken}` },
+        timeout: 5000,
+        retry: 0,
+      })
+
+      // A late response must not restore a signed-out or replaced session.
+      if (localStorage.getItem(TOKEN_STORAGE_KEY) === sessionToken) {
+        player.value = response.data.user
+        token.value = sessionToken
+      }
+    } catch (error: any) {
+      if (error?.response?.status === 401) {
+        logout(sessionToken)
+        return
+      }
+
+      blockFromError(error)
+    }
+  }
+
+  const restoreSession = async () => {
+    // Older versions persisted a profile and wallet snapshot alongside the token.
+    localStorage.removeItem(PLAYER_STORAGE_KEY)
+    await refreshPlayer(localStorage.getItem(TOKEN_STORAGE_KEY))
   }
 
   const startPasswordlessAuth = async (payload: {
@@ -237,18 +234,6 @@ export const usePlayerAuth = () => {
     return response.data.user
   }
 
-  const refreshPlayer = async () => {
-    const response = await $fetch<PlayerMeResponse>('/api/player/me', {
-      method: 'GET',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-      headers: authHeader.value,
-    })
-
-    setPlayer(response.data.user)
-
-    return response.data.user
-  }
-
   const requestAccountEmailVerificationOtp = async () => {
     return await $fetch<ResendEmailOtpResponse>('/api/player/email-verification/request', {
       method: 'POST',
@@ -267,15 +252,9 @@ export const usePlayerAuth = () => {
       },
     })
 
-    setPlayer(response.data.user)
+    player.value = { ...player.value, ...response.data.user }
 
     return response.data.user
-  }
-
-  const logout = () => {
-    player.value = null
-    token.value = null
-    persist()
   }
 
   const authHeader = computed(() => {
@@ -289,7 +268,7 @@ export const usePlayerAuth = () => {
     token,
     authHeader,
     isAuthenticated,
-    initializeFromStorage,
+    restoreSession,
     refreshPlayer,
     startPasswordlessAuth,
     verifyPasswordlessAuth,

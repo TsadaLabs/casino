@@ -13,7 +13,7 @@ const props = withDefaults(defineProps<{
   horizontalLogoUrl: null,
 })
 
-const { player, isAuthenticated, initializeFromStorage } = usePlayerAuth()
+const { player, isAuthenticated } = usePlayerAuth()
 const { wallets, hydrateWallets, fetchWallets } = usePlayerWallets()
 const { isDemoModeEnabled } = useDemoMode()
 const isHydrated = ref(false)
@@ -51,7 +51,6 @@ const handleWalletSubmitted = async () => {
 }
 
 onMounted(async () => {
-  initializeFromStorage()
   isHydrated.value = true
 
   if (!isAuthenticated.value || wallets.value.length > 0) {

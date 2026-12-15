@@ -24,7 +24,7 @@ type WalletsResponse = {
 
 export const usePlayerWallets = () => {
   const config = useRuntimeConfig()
-  const { authHeader, token } = usePlayerAuth()
+  const { authHeader, token, logout } = usePlayerAuth()
   const { blockFromError } = useCountryBlocking()
 
   const wallets = useState<PlayerWallet[]>('player-wallets', () => [])
@@ -64,7 +64,8 @@ export const usePlayerWallets = () => {
   }
 
   const fetchWallets = async () => {
-    if (!token.value) {
+    const sessionToken = token.value
+    if (!sessionToken) {
       wallets.value = []
       selectedWalletId.value = null
       return wallets.value
@@ -79,6 +80,15 @@ export const usePlayerWallets = () => {
         headers: authHeader.value,
       })
     } catch (error: any) {
+      if (sessionToken !== token.value) {
+        return wallets.value
+      }
+
+      if (error?.response?.status === 401) {
+        logout()
+        return wallets.value
+      }
+
       if (blockFromError(error)) {
         wallets.value = []
         selectedWalletId.value = null
@@ -88,8 +98,9 @@ export const usePlayerWallets = () => {
       throw error
     }
 
-    wallets.value = response.data
-    applySelection()
+    if (sessionToken === token.value) {
+      hydrateWallets(response.data)
+    }
 
     return wallets.value
   }

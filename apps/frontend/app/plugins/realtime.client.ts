@@ -1,27 +1,23 @@
 import { watch } from 'vue'
 
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin(async () => {
   const auth = usePlayerAuth()
   const realtime = usePlayerRealtime()
+  const { clearWallets } = usePlayerWallets()
 
-  auth.initializeFromStorage()
+  await auth.restoreSession()
 
-  const syncConnection = () => {
-    const token = auth.token.value
-
-    if (typeof token === 'string' && token.length > 0) {
-      realtime.connectAuthenticated(token)
-      return
+  watch(auth.token, (token, previous) => {
+    if (previous) {
+      clearWallets()
     }
 
-    realtime.connectPublic()
-  }
-
-  syncConnection()
-
-  watch(auth.token, () => {
-    syncConnection()
-  })
+    if (token) {
+      realtime.connectAuthenticated(token)
+    } else {
+      realtime.connectPublic()
+    }
+  }, { immediate: true, flush: 'sync' })
 
   if (import.meta.client) {
     const disconnectOnExit = () => {

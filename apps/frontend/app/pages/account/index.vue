@@ -28,7 +28,6 @@ type PlayerRankResponse = {
 const {
   player,
   authHeader,
-  refreshPlayer,
   requestAccountEmailVerificationOtp,
   verifyAccountEmailOtp,
 } = usePlayerAuth()
@@ -154,7 +153,6 @@ const verifyEmail = async () => {
 }
 
 onMounted(async () => {
-  await refreshPlayer()
   await fetchRankProgress()
 })
 

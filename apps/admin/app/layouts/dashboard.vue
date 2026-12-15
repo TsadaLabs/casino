@@ -4,7 +4,7 @@ import AppHeader from '~/components/admin/AppHeader.vue'
 import AppSidebar from '~/components/admin/AppSidebar.vue'
 
 const route = useRoute()
-const { user, logout } = useAdminAuth()
+const { user, isAuthenticated, logout } = useAdminAuth()
 
 const menuItems = [
   { label: 'Dashboard', to: '/' },
@@ -80,21 +80,23 @@ const handleLogout = async () => {
 </script>
 
 <template>
-  <div class="flex h-screen flex-col bg-zinc-950 text-zinc-100">
-    <AppHeader
-      :user-name="user?.email"
-      :user-email="user?.email"
-      @logout="handleLogout"
-    />
+  <ClientOnly>
+    <div v-if="isAuthenticated" class="flex h-screen flex-col bg-zinc-950 text-zinc-100">
+      <AppHeader
+        :user-name="user?.email"
+        :user-email="user?.email"
+        @logout="handleLogout"
+      />
 
-    <div class="flex flex-1 overflow-hidden">
-      <AppSidebar :menu-items="menuItems" :active-label="activeLabel" />
+      <div class="flex flex-1 overflow-hidden">
+        <AppSidebar :menu-items="menuItems" :active-label="activeLabel" />
 
-      <main class="flex-1 overflow-y-auto bg-zinc-950 p-6 sm:p-8">
-        <slot />
-      </main>
+        <main class="flex-1 overflow-y-auto bg-zinc-950 p-6 sm:p-8">
+          <slot />
+        </main>
+      </div>
+
+      <AppFooter />
     </div>
-
-    <AppFooter />
-  </div>
+  </ClientOnly>
 </template>

@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import AccountProfileSummaryCard from '~/components/casino/account/AccountProfileSummaryCard.vue'
 import AccountSectionNav from '~/components/casino/account/AccountSectionNav.vue'
 
 const route = useRoute()
-const { player, logout, refreshPlayer } = usePlayerAuth()
-const { clearWallets } = usePlayerWallets()
+const { player, logout } = usePlayerAuth()
 
 const accountMenuItems = [
   { label: 'Info', to: '/account' },
@@ -34,14 +33,9 @@ const rankAvatarPath = computed(() => currentRank.value?.avatar_path ?? '/ranks/
 const rankName = computed(() => currentRank.value?.name ?? 'Bronze')
 
 const handleLogout = () => {
-  clearWallets()
   logout()
   return navigateTo('/')
 }
-
-onMounted(async () => {
-  await refreshPlayer()
-})
 </script>
 
 <template>

@@ -1,25 +1,16 @@
 import { watch } from 'vue'
 
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin(async () => {
   const auth = useAdminAuth()
   const realtime = useAdminRealtime()
 
-  auth.initializeFromStorage()
+  await auth.validateSession()
 
-  const syncConnection = () => {
-    const token = auth.token.value
-
-    if (typeof token === 'string' && token.length > 0) {
+  watch(auth.token, (token) => {
+    if (token) {
       realtime.connectAuthenticated(token)
-      return
+    } else {
+      realtime.disconnect()
     }
-
-    realtime.disconnect()
-  }
-
-  syncConnection()
-
-  watch(auth.token, () => {
-    syncConnection()
-  })
+  }, { immediate: true })
 })

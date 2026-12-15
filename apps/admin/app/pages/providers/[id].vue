@@ -42,7 +42,7 @@ const route = useRoute()
 const providerId = computed(() => Number(route.params.id))
 
 const config = useRuntimeConfig()
-const { authHeader, initializeFromStorage, isAuthenticated } = useAdminAuth()
+const { authHeader } = useAdminAuth()
 const requestHeaders = computed(() => (authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined))
 
 const SlotegratorProvider = defineAsyncComponent(() => import('~/components/admin/SlotegratorProvider.vue'))
@@ -147,16 +147,7 @@ const saveProvider = async (payload: ProviderUpdatePayload) => {
   }
 }
 
-onMounted(async () => {
-  initializeFromStorage()
-  await loadProvider()
-})
-
-watch(isAuthenticated, async (value, oldValue) => {
-  if (value && ! oldValue && ! provider.value && ! isLoading.value) {
-    await loadProvider()
-  }
-})
+onMounted(loadProvider)
 </script>
 
 <template>

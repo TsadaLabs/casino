@@ -56,7 +56,7 @@ onBeforeUnmount(() => {
         </NuxtLink>
         <div class="hidden text-right sm:block">
           <p class="text-sm font-medium leading-none text-white">{{ userName || 'Admin' }}</p>
-          <p class="mt-1 text-xs text-zinc-400">{{ userEmail || 'admin@tsadalabs.com' }}</p>
+          <p v-if="userEmail && userEmail !== userName" class="mt-1 text-xs text-zinc-400">{{ userEmail }}</p>
         </div>
 
         <UiButton variant="ghost" class-name="border border-zinc-700" @click="$emit('logout')">

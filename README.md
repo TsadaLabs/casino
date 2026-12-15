@@ -29,7 +29,7 @@ nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and 
 
 ## Operator server setup
 
-From a checkout containing the `casino` command, prepare a dedicated Ubuntu Server 24.04 LTS VPS with systemd. The v0.2.0 application images support Linux AMD64. Point the player domain and its `admin`, `api` and `ws` subdomains at the VPS and allow inbound TCP 80 and 443. For example, the four names for `play.example.com` are `play.example.com`, `admin.play.example.com`, `api.play.example.com` and `ws.play.example.com`. Use `--admin-domain`, `--api-domain` and `--ws-domain` for other names.
+From a checkout containing the `casino` command, prepare a dedicated Ubuntu Server 24.04 LTS VPS with systemd. The v0.2.1 application images support Linux AMD64. Point the player domain and its `admin`, `api` and `ws` subdomains at the VPS and allow inbound TCP 80 and 443. For example, the four names for `play.example.com` are `play.example.com`, `admin.play.example.com`, `api.play.example.com` and `ws.play.example.com`. Use `--admin-domain`, `--api-domain` and `--ws-domain` for other names.
 
 ```bash
 sudo ./casino setup --domain play.example.com
@@ -50,7 +50,7 @@ Run the following commands in a root shell from the directory of the selected re
 
 ```bash
 set -e
-export IMAGE_TAG=v0.2.0
+export IMAGE_TAG=v0.2.1
 dc() {
   docker compose -p tsada --env-file /srv/tsada/operator.env \
     -f docker-compose.yml -f docker-compose.prod.yml -f /srv/tsada/setup/app.yaml "$@"
@@ -142,6 +142,20 @@ Use Docker Engine with Compose v2, Make, Bash, OpenSSL and a PostgreSQL server r
 The [root environment example](.env.example) and [Compose service definitions](docker-compose.yml) show which settings are passed to each container. Optional features have their own settings, including S3-compatible storage for admin uploads and provider credentials. Keep real credentials in private environment or provider settings. A production deployment needs explicit private `APP_KEY` and `REVERB_APP_SECRET` values. The local setup uses development defaults.
 
 ## Tests and engineering guides
+
+The player app verifies saved tokens with `/api/player/me` before restoring a session. A 401 clears the token. If the API is temporarily unavailable at startup, the app stays in guest mode and retries the saved token on the next page load. Run the session tests in the development frontend container with synthetic responses.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.override.yml exec frontend node --experimental-strip-types --test tests/player-session.test.mjs
+```
+
+The admin app checks saved sessions with `GET /api/admin/me` before rendering protected pages. Deploy the API first. The endpoint requires a verified admin account. A 401 or 403 clears the saved token.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.override.yml exec admin node --experimental-strip-types --test tests/admin-session.test.mjs
+```
+
+Run API tests through the isolated test wrapper.
 
 ```bash
 ./scripts/test-safe.sh

@@ -1,18 +1,20 @@
-export default defineNuxtRouteMiddleware((to) => {
+export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.server) {
     return
   }
 
-  const { initializeFromStorage, isAuthenticated } = useAdminAuth()
-  const publicGuestRoutes = new Set(['/login', '/register'])
+  const { validateSession, isAuthenticated } = useAdminAuth()
+  const guestRoute = to.path === '/login' || to.path === '/register'
 
-  initializeFromStorage()
+  if (!guestRoute && !useNuxtApp().isHydrating && isAuthenticated.value) {
+    await validateSession()
+  }
 
-  if (!isAuthenticated.value && !publicGuestRoutes.has(to.path)) {
+  if (!isAuthenticated.value && !guestRoute) {
     return navigateTo('/login')
   }
 
-  if (isAuthenticated.value && publicGuestRoutes.has(to.path)) {
+  if (isAuthenticated.value && guestRoute) {
     return navigateTo('/')
   }
 })

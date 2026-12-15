@@ -60,31 +60,65 @@ export const useAdminAuth = () => {
 
   const user = useState<AdminUser | null>('admin-auth-user', () => null)
   const token = useState<string | null>('admin-auth-token', () => null)
-  const initialized = useState<boolean>('admin-auth-initialized', () => false)
 
-  const initializeFromStorage = () => {
-    if (initialized.value) {
+  const clearSession = () => {
+    user.value = null
+    token.value = null
+  }
+
+  const logout = () => {
+    if (localStorage.getItem(TOKEN_STORAGE_KEY) === token.value) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY)
+    }
+    clearSession()
+  }
+
+  const validateSession = async () => {
+    // Drop profiles persisted by older clients. Only the API can identify the admin.
+    localStorage.removeItem(USER_STORAGE_KEY)
+    const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (!savedToken) {
+      clearSession()
       return
     }
 
-    if (import.meta.server) {
-      initialized.value = true
-      return
-    }
+    try {
+      const response = await $fetch<{ data: { user: AdminUser } }>('/api/admin/me', {
+        baseURL: config.public.apiBaseUrl,
+        headers: { Accept: 'application/json', Authorization: `Bearer ${savedToken}` },
+        timeout: 5000,
+        retry: 0,
+      })
 
-    const storedUser = localStorage.getItem(USER_STORAGE_KEY)
-    const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY)
-
-    if (storedUser) {
-      try {
-        user.value = JSON.parse(storedUser) as AdminUser
-      } catch {
-        user.value = null
+      if (localStorage.getItem(TOKEN_STORAGE_KEY) !== savedToken) {
+        return
       }
-    }
 
-    token.value = storedToken
-    initialized.value = true
+      if (response.data.user?.role !== 'admin') {
+        localStorage.removeItem(TOKEN_STORAGE_KEY)
+        clearSession()
+        return
+      }
+
+      user.value = response.data.user
+      token.value = savedToken
+    } catch (error: any) {
+      if (localStorage.getItem(TOKEN_STORAGE_KEY) !== savedToken) {
+        return
+      }
+
+      const status = error?.response?.status
+      if (status === 401 || status === 403) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY)
+      }
+      clearSession()
+    }
+  }
+
+  const setSession = (data: LoginResponse['data']) => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, data.token)
+    user.value = data.user
+    token.value = data.token
   }
 
   const login = async (payload: LoginPayload) => {
@@ -94,13 +128,7 @@ export const useAdminAuth = () => {
       body: payload,
     })
 
-    user.value = response.data.user
-    token.value = response.data.token
-
-    if (import.meta.client) {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.data.user))
-      localStorage.setItem(TOKEN_STORAGE_KEY, response.data.token)
-    }
+    setSession(response.data)
 
     return response.data
   }
@@ -120,13 +148,7 @@ export const useAdminAuth = () => {
       body: payload,
     })
 
-    user.value = response.data.user
-    token.value = response.data.token
-
-    if (import.meta.client) {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.data.user))
-      localStorage.setItem(TOKEN_STORAGE_KEY, response.data.token)
-    }
+    setSession(response.data)
 
     return response.data
   }
@@ -139,30 +161,15 @@ export const useAdminAuth = () => {
     })
   }
 
-  const logout = () => {
-    user.value = null
-    token.value = null
-
-    if (import.meta.client) {
-      localStorage.removeItem(USER_STORAGE_KEY)
-      localStorage.removeItem(TOKEN_STORAGE_KEY)
-    }
-  }
-
-  const isAuthenticated = computed(() => Boolean(token.value))
+  const isAuthenticated = computed(() => Boolean(token.value && user.value?.role === 'admin'))
   const authHeader = computed(() => {
     return token.value ? { Authorization: `Bearer ${token.value}` } : {}
   })
 
-  if (import.meta.client) {
-    initializeFromStorage()
-  }
-
   return {
     user,
     token,
-    initialized,
-    initializeFromStorage,
+    validateSession,
     login,
     register,
     verifyOtp,

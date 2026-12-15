@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import AccountSectionLayout from '~/components/casino/AccountSectionLayout.vue'
 
+const { isAuthenticated } = usePlayerAuth()
+
 definePageMeta({
   middleware: [
-    (to) => {
+    async (to) => {
       if (import.meta.server) {
         return
       }
 
-      const { initializeFromStorage, isAuthenticated } = usePlayerAuth()
+      const { refreshPlayer, isAuthenticated } = usePlayerAuth()
 
-      initializeFromStorage()
+      if (!useNuxtApp().isHydrating && isAuthenticated.value) {
+        await refreshPlayer()
+      }
 
       if (!isAuthenticated.value) {
         return navigateTo({
@@ -27,8 +31,10 @@ definePageMeta({
 
 <template>
   <main class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-    <AccountSectionLayout>
-      <NuxtPage />
-    </AccountSectionLayout>
+    <ClientOnly>
+      <AccountSectionLayout v-if="isAuthenticated">
+        <NuxtPage />
+      </AccountSectionLayout>
+    </ClientOnly>
   </main>
 </template>
