@@ -4,6 +4,17 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.2.2 - 2026-12-15
+
+### Added
+
+- The public TsadaBet demo now identifies the player lobby as a software demonstration and links to the source, platform overview and setup guide. Its homepage includes search and social metadata, a canonical URL and a sitemap advertised in robots.txt.
+- Desktop and mobile previews and direct links to the live demo and documentation in the README.
+
+### Upgrading
+
+Managed v0.2.0 and v0.2.1 installations can update from Settings → Updates. This patch requires no database migrations or Compose changes. The demo content and sitemap apply only to tsadabet.com. Other operator domains keep their existing lobby and crawl rules.
+
 ## 0.2.1 - 2026-12-15
 
 ### Fixed

@@ -1,8 +1,20 @@
 # TsadaLabs Casino
 
-TsadaLabs Casino is a self-hosted iGaming platform with a player interface, an operator dashboard and a shared API. It is under active development. See the [public releases](https://github.com/TsadaLabs/casino/releases) and [changelog](CHANGELOG.md) for versions and upgrade notes.
+**[Live demo](https://tsadabet.com/) · [Platform overview](https://tsadalabs.com/products/open-source-casino) · [Documentation](https://tsadalabs.com/docs/casino) · [Releases](https://github.com/TsadaLabs/casino/releases)**
 
-TsadaLabs Casino is built around the idea that independent operators can collectively benefit from a shared, professionally maintained open-source technology platform instead of independently maintaining competing implementations of the same infrastructure.
+TsadaLabs Casino is open-source online casino software you can host on your own infrastructure. The Nuxt player lobby and operator dashboard share a Laravel API backed by PostgreSQL. You can trace a withdrawal from the player’s request through the wallet ledger to the operator’s review.
+
+[![TsadaBet desktop lobby with game search, categories and publishers](.github/images/player-lobby.png)](https://tsadabet.com/)
+
+*Local preview with sample categories and publishers. [View the mobile layout](.github/images/mobile-lobby.png).*
+
+## Explore the platform
+
+- **Try the player interface.** Open the [TsadaBet live demo](https://tsadabet.com/). The catalog depends on the configured providers. Use test data only and do not send funds.
+- **Run your own copy.** Follow the [local development guide](https://tsadalabs.com/docs/casino/local-development) or [server installation guide](https://tsadalabs.com/docs/casino/server-installation). Check the [changelog](CHANGELOG.md) before upgrading.
+- **Work with the team.** [TsadaLabs](https://tsadalabs.com/) helps operators build, maintain and modernize casino platforms, from provider integrations to production infrastructure.
+
+The project is under active development. Independent operators can share improvements to the core platform while managing their own deployments.
 
 ## What works in this tree
 
@@ -29,7 +41,7 @@ nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and 
 
 ## Operator server setup
 
-From a checkout containing the `casino` command, prepare a dedicated Ubuntu Server 24.04 LTS VPS with systemd. The v0.2.1 application images support Linux AMD64. Point the player domain and its `admin`, `api` and `ws` subdomains at the VPS and allow inbound TCP 80 and 443. For example, the four names for `play.example.com` are `play.example.com`, `admin.play.example.com`, `api.play.example.com` and `ws.play.example.com`. Use `--admin-domain`, `--api-domain` and `--ws-domain` for other names.
+From a checkout containing the `casino` command, prepare a dedicated Ubuntu Server 24.04 LTS VPS with systemd. The v0.2.2 application images support Linux AMD64. Point the player domain and its `admin`, `api` and `ws` subdomains at the VPS and allow inbound TCP 80 and 443. For example, the four names for `play.example.com` are `play.example.com`, `admin.play.example.com`, `api.play.example.com` and `ws.play.example.com`. Use `--admin-domain`, `--api-domain` and `--ws-domain` for other names.
 
 ```bash
 sudo ./casino setup --domain play.example.com
@@ -50,7 +62,7 @@ Run the following commands in a root shell from the directory of the selected re
 
 ```bash
 set -e
-export IMAGE_TAG=v0.2.1
+export IMAGE_TAG=v0.2.2
 dc() {
   docker compose -p tsada --env-file /srv/tsada/operator.env \
     -f docker-compose.yml -f docker-compose.prod.yml -f /srv/tsada/setup/app.yaml "$@"
