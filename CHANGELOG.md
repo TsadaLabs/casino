@@ -4,10 +4,17 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-15
+
 ### Added
 
 - A repeatable `casino setup` command for a single Ubuntu operator server, with PostgreSQL, automatic HTTPS, persistent configuration and scheduled database backups.
-- Stable update notifications, signed release manifests and owner-confirmed immediate or scheduled updates for managed installations. The initial upgrade requires a manual installation and a trusted release public key. See [Dashboard updates](README.md#dashboard-updates).
+- Stable update notifications, signed release manifests and owner-confirmed immediate or scheduled updates for managed installations.
+
+### Installation and upgrades
+
+- Install v0.2.0 manually using the [operator setup guide](https://github.com/TsadaLabs/casino/blob/v0.2.0/README.md#operator-server-setup). The v0.1.0 images lack the updater. Drain traffic and workers, back up both databases and preserve the operator configuration and existing APP_KEY. There are no new database migrations since v0.1.0.
+- To enable future compatible updates, verify the [public key](https://github.com/TsadaLabs/casino/blob/v0.2.0/infra/operator/release-public.pem) fingerprint independently and configure the owner as described in [Dashboard updates](https://github.com/TsadaLabs/casino/blob/v0.2.0/README.md#dashboard-updates).
 
 ## 0.1.0 - 2026-12-06
 

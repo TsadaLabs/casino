@@ -29,7 +29,7 @@ nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and 
 
 ## Operator server setup
 
-From a checkout containing the `casino` command, prepare a dedicated Ubuntu Server 24.04 LTS VPS with systemd. The published v0.1.0 application images support Linux AMD64. Point the player domain and its `admin`, `api` and `ws` subdomains at the VPS and allow inbound TCP 80 and 443. For example, the four names for `play.example.com` are `play.example.com`, `admin.play.example.com`, `api.play.example.com` and `ws.play.example.com`. Use `--admin-domain`, `--api-domain` and `--ws-domain` for other names.
+From a checkout containing the `casino` command, prepare a dedicated Ubuntu Server 24.04 LTS VPS with systemd. The v0.2.0 application images support Linux AMD64. Point the player domain and its `admin`, `api` and `ws` subdomains at the VPS and allow inbound TCP 80 and 443. For example, the four names for `play.example.com` are `play.example.com`, `admin.play.example.com`, `api.play.example.com` and `ws.play.example.com`. Use `--admin-domain`, `--api-domain` and `--ws-domain` for other names.
 
 ```bash
 sudo ./casino setup --domain play.example.com
@@ -50,7 +50,7 @@ Run the following commands in a root shell from the directory of the selected re
 
 ```bash
 set -e
-export IMAGE_TAG=v0.1.0
+export IMAGE_TAG=v0.2.0
 dc() {
   docker compose -p tsada --env-file /srv/tsada/operator.env \
     -f docker-compose.yml -f docker-compose.prod.yml -f /srv/tsada/setup/app.yaml "$@"
@@ -73,10 +73,20 @@ Verify the API at `https://<api-domain>/up`, the operator login, the player site
 
 The first updater-capable version must be installed manually using the release procedure above. The original v0.1.0 images lack the required API and image labels. Run setup from the matching checkout before starting that release. The updater supports a single managed Compose project with the bundled Caddy proxy. It uses outbound HTTPS to GitHub Releases and GHCR, a private Unix socket mounted only in the API, and a systemd service outside the release containers. There is no public management port.
 
-Setup enables stable release checks every six hours. Verified admins can open **Settings → Updates** or use the header notification. The demo and unmanaged stacks cannot install updates. To enable installation, provision a trusted release verification public key obtained independently from the publisher and specify the numeric ID of an existing verified administrator. Repeat setup with the same operator configuration.
+Setup enables stable release checks every six hours. Verified admins can open **Settings → Updates** or use the header notification. The demo and unmanaged stacks cannot install updates. To enable installation, provision a trusted release verification public key obtained independently from the publisher and specify the numeric ID of an existing verified administrator. The [release public key](infra/operator/release-public.pem) has the following SHA-256 fingerprint (DER SubjectPublicKeyInfo). Confirm it through an independent trusted channel before using it.
+
+```text
+94652a34263257e1a0a3b1059cf8d460f322224a6314aaad12f6c5941a61b37b
+```
+
+Check the fingerprint, then repeat setup with the same operator configuration.
 
 ```bash
-sudo ./casino setup --release-key /path/to/release-public.pem --update-owner-id "$ADMIN_ID"
+openssl pkey -pubin -in infra/operator/release-public.pem -outform DER | openssl dgst -sha256
+```
+
+```bash
+sudo ./casino setup --release-key infra/operator/release-public.pem --update-owner-id "$ADMIN_ID"
 ```
 
 Only add `--provider-retries-confirmed` after confirming your providers' maintenance procedures and redelivery behavior, including renewed authentication for expired requests. This confirmation persists on the host. A site with active payment or gaming providers or wallet addresses is blocked until confirmation. During draining, Cpay and Slotegrator settlements still reach their authenticated handlers. During the final write freeze, requests receive HTTP 503 and Retry-After. The updater does not store callbacks received during this freeze. If delivery cannot be guaranteed, coordinate a manual window with the providers instead. Reassess this setting when changing providers.

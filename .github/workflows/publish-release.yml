@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests/operator
       - run: docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test run --rm --no-deps api-test composer install --no-interaction --prefer-dist
+      - run: touch apps/api/.env.testing
       - run: ./scripts/test-safe.sh
       - run: docker compose -f docker-compose.yml -f docker-compose.override.yml run --rm --no-deps admin sh -ec 'npm ci --include=optional && node --experimental-strip-types --test tests/*.test.mjs'
 
@@ -95,13 +96,15 @@ jobs:
           merge-multiple: true
           path: digests
       - name: Create manifest and release notes
-        run: python3 infra/operator/releases.py "$GITHUB_REF_NAME" v0.1.0 digests
+        run: python3 infra/operator/releases.py "$GITHUB_REF_NAME" v0.2.0 digests
       - name: Sign release manifest
         env:
           SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           test -n "$SIGNING_KEY"
           openssl dgst -sha256 -sign <(printf '%s\n' "$SIGNING_KEY") -out release.json.sig release.json
+      - name: Verify the signature with the operator public key
+        run: openssl dgst -sha256 -verify infra/operator/release-public.pem -signature release.json.sig release.json
       - name: Publish only after all assets have been uploaded
         env:
           GH_TOKEN: ${{ github.token }}
