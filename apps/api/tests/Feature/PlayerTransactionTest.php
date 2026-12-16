@@ -14,12 +14,13 @@ use App\Models\Wallet;
 use App\Models\WithdrawalRequest;
 use App\Settings\WithdrawalSettings;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use Tests\Traits\ReadContracts;
 
 class PlayerTransactionTest extends TestCase
 {
-    use RefreshAllDatabases;
+    use ReadContracts;
 
     public function test_unauthenticated_user_cannot_create_deposit_request(): void
     {
@@ -341,6 +342,7 @@ class PlayerTransactionTest extends TestCase
         ]);
     }
 
+    #[Group('catalog-contract')]
     public function test_player_transactions_index_excludes_game_scope_by_default(): void
     {
         $player = User::factory()->create(['role' => 'player']);
@@ -389,16 +391,16 @@ class PlayerTransactionTest extends TestCase
             'meta' => [],
         ]);
 
-        Sanctum::actingAs($player);
+        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$player->createToken('contract')->plainTextToken];
 
-        $response = $this->getJson('/api/player/transactions?per_page=20');
+        $response = $this->contractRead('GET', '/api/player/transactions?per_page=20', server: $headers);
 
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
         $response->assertJsonPath('data.0.id', $cash->id);
         $response->assertJsonPath('data.0.transaction_scope', Transaction::SCOPE_CASH);
 
-        $responseWithScope = $this->getJson('/api/player/transactions?transaction_scope=game');
+        $responseWithScope = $this->contractRead('GET', '/api/player/transactions?transaction_scope=game', server: $headers);
         $responseWithScope->assertOk();
         $responseWithScope->assertJsonCount(1, 'data');
         $responseWithScope->assertJsonPath('data.0.id', $game->id);

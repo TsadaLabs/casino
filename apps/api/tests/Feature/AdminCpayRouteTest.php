@@ -8,12 +8,13 @@ use App\Models\Provider;
 use App\Models\ProviderCurrencyRoute;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use Tests\Traits\ReadContracts;
 
 class AdminCpayRouteTest extends TestCase
 {
-    use RefreshAllDatabases;
+    use ReadContracts;
 
     private function actingAsAdmin(): User
     {
@@ -59,9 +60,11 @@ class AdminCpayRouteTest extends TestCase
         $this->getJson('/api/admin/currency-routes?provider_slug=cpay')->assertForbidden();
     }
 
+    #[Group('catalog-contract')]
     public function test_admin_can_list_cpay_routes(): void
     {
-        $this->actingAsAdmin();
+        $admin = User::factory()->create(['role' => 'admin', 'email_verified_at' => now()]);
+        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$admin->createToken('fixture')->plainTextToken];
         $provider = $this->createCpayProvider();
         $currency = Currency::factory()->create(['code' => 'USDT']);
         CpayCurrency::query()->create([
@@ -84,14 +87,29 @@ class AdminCpayRouteTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->getJson('/api/admin/currency-routes?provider_slug=cpay')
+        $read = fn ($query) => $this->contractRead('GET', '/api/admin/currency-routes?'.$query, server: $headers);
+        $read('provider_slug=cpay')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.currency.code', 'USDT')
             ->assertJsonPath('data.0.network_code', 'TRON')
             ->assertJsonPath('data.0.provider.slug', 'cpay')
             ->assertJsonPath('data.0.cpay_currency_id', 'cpay-usdt-tron')
-            ->assertJsonPath('data.0.cpay_currency.name', 'USDT');
+            ->assertJsonPath('data.0.cpay_currency.name', 'USDT')
+            ->assertJsonMissingPath('data.0.provider.config');
+
+        ProviderCurrencyRoute::create([
+            'provider_id' => $provider->id, 'currency_id' => $currency->id, 'provider_currency_code' => 'USDT',
+            'network_code' => 'ETH', 'network_label' => 'Ethereum', 'direction' => 'deposit',
+            'is_active' => false, 'meta' => ['fixture' => true],
+        ]);
+        $first = $read('per_page=1')->assertOk()->assertJsonPath('data.0.network_code', 'ETH')->assertJsonPath('data.0.cpay_currency', null);
+        $next = $read('per_page=1&cursor='.$first->json('meta.next_cursor'))->assertOk()->assertJsonPath('data.0.network_code', 'TRON');
+        $read('per_page=1&cursor='.$next->json('meta.prev_cursor'))->assertOk()->assertJsonPath('data.0.network_code', 'ETH');
+        $read('is_active=0&provider_id='.$provider->id.'&currency_id='.$currency->id)->assertOk()->assertJsonCount(1, 'data');
+        foreach (['provider_slug=missing', 'currency_id=999999', 'provider_id=bad', 'is_active=yes', 'per_page=201'] as $query) {
+            $read($query)->assertUnprocessable();
+        }
     }
 
     public function test_admin_can_create_update_and_delete_cpay_route(): void

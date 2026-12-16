@@ -4,6 +4,15 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.3.0-rc.1 - 2026-12-16
+
+### Go release candidate
+
+- First standalone Go backend for evaluation on **fresh, isolated installations only**. One image provides the API, WebSocket server, scheduler, worker and migrations. The player and administrator clients ship separately.
+- Requires two empty PostgreSQL databases, a dedicated Redis instance and an operator-provided HTTPS ingress. The signed candidate manifest pins three images and the Compose definition. Verify these before installation.
+- No upgrade or data transfer from Laravel. Existing installations must stay on the stable channel. Do not reuse running databases, Redis, user sessions or credentials.
+- Synthetic payments and game events are covered by local tests. Real provider behavior, financial and access-control parity and managed updates remain under review. Keep real funds, third-party credentials and live traffic out of this candidate.
+
 ## 0.2.2 - 2026-12-15
 
 ### Added

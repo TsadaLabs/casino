@@ -9,12 +9,13 @@ use App\Support\Bonus\BonusPolicy;
 use App\Support\Bonus\BonusStatus;
 use App\Support\Bonus\BonusType;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use Tests\Traits\ReadContracts;
 
 class AdminBonusTest extends TestCase
 {
-    use RefreshAllDatabases;
+    use ReadContracts;
 
     private function actingAsAdmin(): User
     {
@@ -272,9 +273,14 @@ class AdminBonusTest extends TestCase
         ]);
     }
 
+    #[Group('catalog-contract')]
     public function test_admin_can_filter_bonuses_by_active_status(): void
     {
-        $this->actingAsAdmin();
+        $base = '/api/admin/bonuses';
+        $this->contractRead('GET', $base, server: ['HTTP_ACCEPT' => 'application/json'])->assertUnauthorized();
+        $admin = User::factory()->create(['role' => 'admin', 'email_verified_at' => now()]);
+        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$admin->createToken('fixture')->plainTextToken];
+        $read = fn ($suffix) => $this->contractRead('GET', $base.$suffix, server: $headers);
 
         Bonus::query()->create([
             'code' => 'ACTIVE_ONE',
@@ -290,7 +296,7 @@ class AdminBonusTest extends TestCase
             'status' => BonusStatus::INACTIVE,
         ]);
 
-        $response = $this->getJson('/api/admin/bonuses?status='.BonusStatus::ACTIVE.'&per_page=10');
+        $response = $read('?status='.BonusStatus::ACTIVE.'&per_page=10');
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
         $response->assertJsonPath('data.0.code', 'ACTIVE_ONE');
@@ -299,5 +305,20 @@ class AdminBonusTest extends TestCase
         $response->assertJsonPath('meta.filters.bonus_mode_options.0', BonusPolicy::BONUS_MODE_STICKY);
         $response->assertJsonPath('meta.filters.win_mode_options.0', BonusPolicy::WIN_MODE_LOCK_TO_BONUS);
         $response->assertJsonPath('meta.filters.completion_mode_options.1', BonusPolicy::COMPLETION_MODE_RELEASE_LOCKED_WINNINGS_AND_FORFEIT_BONUS_REMAINDER);
+
+        $currency = Currency::factory()->create(['code' => 'USD']);
+        $bonus = Bonus::create(['percentage' => 12.75] + $this->validPayload($currency->id));
+        $read('/'.$bonus->id)->assertOk()->assertJsonPath('data.percentage', 12.75)
+            ->assertJsonPath('data.currency.code', 'USD')->assertJsonPath('data.bonus_config_json.campaign', 'welcome_spring');
+        $read('?type=deposit&currency_id='.$currency->id.'&search=PACKAGE')->assertOk()->assertJsonCount(1, 'data');
+        $first = $read('?per_page=1')->assertOk()->assertJsonPath('data.0.code', 'ACTIVE_ONE');
+        $second = $read('?per_page=1&cursor='.$first->json('meta.next_cursor'))->assertOk()->assertJsonPath('data.0.code', 'INACTIVE_ONE');
+        $read('?per_page=1&cursor='.$second->json('meta.prev_cursor'))->assertOk()->assertJsonPath('data.0.code', 'ACTIVE_ONE');
+        foreach (['type=bad', 'status=unknown', 'currency_id=999999'] as $query) {
+            $read('?'.$query)->assertUnprocessable();
+        }
+        $bonus->delete();
+        $read('/'.$bonus->id)->assertNotFound();
+        $read('?search=package')->assertOk()->assertJsonCount(0, 'data');
     }
 }

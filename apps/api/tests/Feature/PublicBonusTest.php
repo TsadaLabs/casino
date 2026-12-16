@@ -6,13 +6,12 @@ use App\Models\Bonus;
 use App\Models\Currency;
 use App\Support\Bonus\BonusStatus;
 use App\Support\Bonus\BonusType;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PublicBonusTest extends TestCase
+#[Group('catalog-contract')]
+class PublicBonusTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     public function test_index_returns_only_active_bonuses_with_cursor_pagination(): void
     {
         $currency = Currency::factory()->create([
@@ -68,5 +67,19 @@ class PublicBonusTest extends TestCase
         $secondPageResponse->assertOk();
         $secondPageResponse->assertJsonCount(1, 'data');
         $secondPageResponse->assertJsonMissing(['code' => 'INACTIVE_ONE']);
+    }
+
+    public function test_fractional_terms_and_deleted_bonuses(): void
+    {
+        $bonus = Bonus::create([
+            'code' => 'FRACTION', 'name' => 'Fraction', 'type' => BonusType::DEPOSIT,
+            'status' => BonusStatus::ACTIVE, 'percentage' => '12.25', 'wagering_multiplier' => '3.50',
+        ]);
+        $this->getJson('/api/public/bonuses')->assertOk()
+            ->assertJsonPath('data.0.percentage', 12.25)
+            ->assertJsonPath('data.0.wagering_multiplier', 3.5)
+            ->assertJsonPath('data.0.currency', null);
+        $bonus->delete();
+        $this->getJson('/api/public/bonuses')->assertOk()->assertJsonCount(0, 'data');
     }
 }

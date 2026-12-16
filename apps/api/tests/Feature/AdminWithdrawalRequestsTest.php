@@ -12,12 +12,13 @@ use App\Models\User;
 use App\Models\Wallet;
 use App\Models\WithdrawalRequest;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use Tests\Traits\ReadContracts;
 
 class AdminWithdrawalRequestsTest extends TestCase
 {
-    use RefreshAllDatabases;
+    use ReadContracts;
 
     private function actingAsAdmin(): User
     {
@@ -48,13 +49,15 @@ class AdminWithdrawalRequestsTest extends TestCase
         $this->postJson('/api/admin/withdrawal-requests/'.$fixture['request']->id.'/reject', ['reason' => 'risk'])->assertForbidden();
     }
 
+    #[Group('catalog-contract')]
     public function test_admin_can_list_and_show_withdrawal_requests(): void
     {
-        $this->actingAsAdmin();
+        $admin = User::factory()->create(['role' => 'admin', 'email_verified_at' => now()]);
+        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$admin->createToken('fixture')->plainTextToken];
 
         $fixture = $this->createPendingWithdrawalFixture();
 
-        $list = $this->getJson('/api/admin/withdrawal-requests?status=pending_approval');
+        $list = $this->contractRead('GET', '/api/admin/withdrawal-requests?status=pending_approval', server: $headers);
         $list->assertOk();
         $list->assertJsonCount(1, 'data');
         $list->assertJsonPath('data.0.id', $fixture['request']->id);
@@ -63,7 +66,10 @@ class AdminWithdrawalRequestsTest extends TestCase
         $list->assertJsonPath('data.0.transaction.status', Transaction::STATUS_PENDING);
         $list->assertJsonMissingPath('data.0.amount_minor');
 
-        $show = $this->getJson('/api/admin/withdrawal-requests/'.$fixture['request']->id);
+        $this->contractRead('GET', '/api/admin/withdrawal-requests?requires_manual_approval=0', server: $headers)->assertOk()->assertJsonCount(0, 'data');
+        $this->contractRead('GET', '/api/admin/withdrawal-requests?user_id=999999', server: $headers)->assertUnprocessable();
+        $this->contractRead('GET', '/api/admin/withdrawal-requests/999999', server: $headers)->assertNotFound();
+        $show = $this->contractRead('GET', '/api/admin/withdrawal-requests/'.$fixture['request']->id, server: $headers);
         $show->assertOk();
         $show->assertJsonPath('data.id', $fixture['request']->id);
         $show->assertJsonPath('data.amount_major', 3);

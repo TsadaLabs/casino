@@ -4,13 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Country;
 use App\Settings\GeneralSettings;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class CountryBlockingTest extends TestCase
+class CountryBlockingTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -21,6 +19,7 @@ class CountryBlockingTest extends TestCase
         $settings->save();
     }
 
+    #[Group('catalog-contract')]
     public function test_public_country_access_returns_the_detected_restricted_country(): void
     {
         Country::query()->create([
@@ -63,6 +62,7 @@ class CountryBlockingTest extends TestCase
             ->assertJsonPath('branding.square_logo_url', 'https://files.example.com/brand/logo-square.webp');
     }
 
+    #[Group('catalog-contract')]
     public function test_supported_countries_excludes_restricted_and_disabled_countries(): void
     {
         Country::query()->create([
@@ -91,5 +91,27 @@ class CountryBlockingTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.code', 'MT')
             ->assertJsonPath('data.0.name', 'Malta');
+    }
+
+    #[Group('catalog-contract')]
+    public function test_public_country_list_and_access_are_independent_of_enabled_status(): void
+    {
+        Country::create(['code' => 'MT', 'name' => 'Malta', 'sort_order' => 5]);
+        Country::create(['code' => 'CY', 'name' => 'Cyprus', 'is_restricted' => true]);
+        Country::create(['code' => 'GB', 'name' => 'UK', 'is_enabled' => false, 'is_restricted' => true]);
+        $countries = $this->getJson('/api/public/countries')->assertOk();
+        $this->assertSame(['CY', 'MT'], array_column($countries->json('data'), 'code'));
+
+        $uri = '/api/public/country-access';
+        foreach (['' => null, 'invalid' => null, 'zz' => 'ZZ', 'mt' => 'MT'] as $header => $expected) {
+            $this->getJson($uri, ['CF-IPCountry' => $header])->assertOk()
+                ->assertJsonPath('data.country_code', $expected)
+                ->assertJsonPath('data.is_allowed', true)
+                ->assertJsonPath('data.incident_id', null);
+        }
+
+        $first = $this->getJson($uri, ['CF-IPCountry' => 'gb'])->assertJsonPath('data.is_allowed', false);
+        $second = $this->getJson($uri, ['CF-IPCountry' => 'gb'])->assertJsonPath('data.is_allowed', false);
+        $this->assertNotSame($first->json('data.incident_id'), $second->json('data.incident_id'));
     }
 }

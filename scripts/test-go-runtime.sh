@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+set +x
+set -euo pipefail
+cd "$(dirname "$0")/.."
+TEST_WS_SECRET="$(openssl rand -hex 32)"
+TEST_ADMIN_PASSWORD="$(openssl rand -hex 18)"
+TEST_SLOT_KEY="$(openssl rand -hex 32)"
+export TEST_WS_SECRET TEST_ADMIN_PASSWORD TEST_SLOT_KEY
+export COMPOSE_PROJECT_NAME="casino-go-check-$$"
+dc=(docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test -p "$COMPOSE_PROJECT_NAME" -f docker/go-test/compose.yml)
+case "${1:-}" in
+  --switch) dc+=(-f docker/go-test/switch.yml) ;;
+  "") ;;
+  *) exit 2 ;;
+esac
+compose() { "${dc[@]}" "$@"; }
+cleanup() {
+  if [ "$?" != 0 ]; then
+    compose logs --no-color go-worker go-api go-ws go-scheduler 2>/dev/null | grep -E 'casino process failed|job not completed|SQLSTATE|panic:|scheduled cleanup delayed|outbox publish delayed' | tail -15 || true
+  fi
+  compose down --timeout 3 >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+compose build go-api
+compose build go-check
+compose run --rm -T --no-deps --entrypoint sh go-api -ec '
+  test "$(id -u)" != 0
+  test -x /usr/local/bin/casino
+  for tool in php php-fpm composer artisan reverb; do
+    if command -v "$tool" >/dev/null; then exit 1; fi
+  done
+'
+echo 'PASS unprivileged Go runtime without PHP tools'
+compose up -d --wait --no-deps go-postgres go-redis
+sql() { compose exec -T go-postgres psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d "$1" -c "$2"; }
+if compose run --rm -T --no-deps -e 'CASINO_MIGRATE_DSN=postgres://postgres@go-postgres:5432/occupied_test?sslmode=disable' go-install; then
+  echo 'Unexpectedly accepted a non-empty database' >&2
+  exit 1
+fi
+test "$(sql occupied_test 'SELECT id FROM sentinel')" = 1
+test "$(sql casino_slots_test "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 0
+echo 'PASS occupied schema refused'
+compose run --rm -T --no-deps go-install
+compose run --rm -T --no-deps go-install
+# Reproduce the state after only the slots transaction committed.
+compose exec -T go-postgres createdb -U postgres -T casino_slots_test resume_slots_test
+compose exec -T go-postgres createdb -U postgres resume_main_test
+slots_history="SELECT string_agg(sha256 || applied_at::text, ',' ORDER BY version) FROM casino_migrations"
+before="$(sql resume_slots_test "$slots_history")"
+test -n "$before"
+if compose run --rm -T --no-deps --entrypoint timeout \
+  -e 'CASINO_WRITE_DSN=postgres://casino_writer@go-postgres:5432/resume_main_test?sslmode=disable' \
+  -e 'CASINO_READ_DSN=postgres://casino_reader@go-postgres:5432/resume_main_test?sslmode=disable' \
+  -e CASINO_SLOTS_DATABASE=resume_slots_test go-api 10 casino api; then
+  echo 'Incomplete installation served requests' >&2
+  exit 1
+else
+  test "$?" -eq 1
+fi
+compose run --rm -T --no-deps \
+  -e 'CASINO_MIGRATE_DSN=postgres://postgres@go-postgres:5432/resume_main_test?sslmode=disable' \
+  -e CASINO_SLOTS_DATABASE=resume_slots_test go-install
+test "$(sql resume_slots_test "$slots_history")" = "$before"
+test "$(sql resume_main_test "SELECT count(*) FROM users WHERE role='admin'")" = 1
+test "$(sql resume_main_test "SELECT mode FROM casino_availability")" = open
+echo 'PASS partial installation stayed closed and resumed without replaying slots migrations'
+if compose run --rm -T --no-deps -e CASINO_READ_DSN= go-api; then
+  echo 'Missing read credentials were accepted' >&2
+  exit 1
+fi
+compose run --rm -T --no-deps --entrypoint /payments go-check -test.v -test.run '^TestIsolated(Payout|Feeds|Identity)$'
+compose up -d --wait --no-deps go-api go-ws go-worker go-scheduler
+compose run --rm -T --no-deps go-check
+if [ "${1:-}" = --switch ]; then
+  ./scripts/test-safe.sh --target=switch
+  APP_KEY="base64:$(openssl rand -base64 32)"
+  export APP_KEY
+  compose exec -d -e APP_KEY -e APP_DEBUG=false -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync api-test \
+    sh -ec 'exec php -S 0.0.0.0:8088 -t public public/index.php >/dev/null 2>&1'
+  unset APP_KEY
+  sql casino_main_test "UPDATE countries SET is_restricted=true WHERE code='CY';
+    WITH c AS (INSERT INTO categories(name,slug) VALUES('Synthetic catalog','synthetic') RETURNING id),
+    g AS (INSERT INTO games(name,slug,publisher_id,is_active,created_at,updated_at) SELECT 'Catalog routing fixture','routing-fixture',id,true,now(),now() FROM publishers WHERE slug='studio' RETURNING id)
+    INSERT INTO category_game SELECT c.id,g.id FROM c CROSS JOIN g"
+  compose build switch-admin switch-browser
+  compose up -d --no-deps switch-admin
+  for stage in Reference Candidate return; do
+    export API_BACKEND=api-test:8088
+    if [ "$stage" = Candidate ]; then export API_BACKEND=go-api:8080; fi
+    compose up -d --wait --no-deps --force-recreate switch-proxy
+    compose run --rm -T --no-deps switch-browser node browser.mjs "$API_BACKEND" "$stage"
+  done
+  test "$(sql casino_main_test "SELECT payload #>> '{}' FROM settings WHERE name='horizontal_logo_url' AND \"group\"='general'")" = /Candidate.png
+fi
+# A stopped worker cannot consume the test event before its stream disappears.
+compose stop -t 3 go-worker
+sql casino_main_test "BEGIN;
+ INSERT INTO events(event_id,event_type,timestamp,event_details,source,created_at,updated_at)
+ VALUES(gen_random_uuid(),'test.rolled_back',now(),'{}','test',now(),now());
+ INSERT INTO event_deliveries SELECT id,'broadcast' FROM events WHERE event_type='test.rolled_back';
+ ROLLBACK;"
+test "$(sql casino_main_test "SELECT count(*) FROM job_outbox WHERE kind='broadcast' AND source_id NOT IN (SELECT id FROM events)")" = 0
+sql casino_main_test "WITH e AS (
+ INSERT INTO events(event_id,event_type,timestamp,event_details,source,created_at,updated_at)
+ VALUES(gen_random_uuid(),'test.recover',now(),'{}','test',now(),now()) RETURNING id)
+ INSERT INTO event_deliveries SELECT id,'broadcast' FROM e"
+job="kind='broadcast' AND source_id=(SELECT id FROM events WHERE event_type='test.recover')"
+wait_job() {
+  local n
+  for n in {1..20}; do
+    if [ "$(sql casino_main_test "SELECT count(*) FROM job_outbox WHERE $job AND $1")" = 1 ]; then return 0; fi
+    sleep 1
+  done
+  echo 'Missing expected job transition' >&2
+  return 1
+}
+wait_job 'published_at IS NOT NULL AND completed_at IS NULL'
+compose exec -T go-redis redis-cli DEL casino:v1:events >/dev/null
+sql casino_main_test "UPDATE job_outbox SET published_at=now()-interval '61 seconds' WHERE $job"
+compose start go-worker
+wait_job 'attempts=1 AND completed_at IS NOT NULL'
+compose exec -T go-redis redis-cli XADD casino:v1:events '*' job "$(sql casino_main_test "SELECT id FROM job_outbox WHERE $job")" >/dev/null
+sql casino_main_test "UPDATE casino_availability SET mode='draining'"
+compose restart -t 3 go-api
+compose up -d --wait --no-deps go-api
+compose exec -T go-api sh -ec 'wget -S -O /dev/null http://127.0.0.1:8080/api/public/languages 2>&1 | grep -q "503 Service Unavailable"'
+test "$(sql casino_main_test "SELECT attempts FROM job_outbox WHERE $job")" = 1
+sql casino_main_test "UPDATE casino_availability SET mode='open'"
+compose exec -T go-api wget -q -O /dev/null http://127.0.0.1:8080/api/public/languages
+echo 'PASS rollback, stream loss, duplicate delivery and maintenance across restart'
+compose stop -t 3 go-api go-ws go-worker go-scheduler
+for component in main slots; do
+  db="casino_${component}_test"
+  copy="restored_${component}_test"
+  compose exec -T go-postgres createdb -U postgres "$copy"
+  compose exec -T go-postgres pg_dump -U postgres "$db" | compose exec -T go-postgres psql -Xq -v ON_ERROR_STOP=1 -U postgres -d "$copy" >/dev/null
+  for query in "SELECT string_agg(sha256,',' ORDER BY version) FROM casino_migrations" "SELECT count(*), count(completed_at),count(failed_at) FROM job_outbox"; do
+    test "$(sql "$db" "$query")" = "$(sql "$copy" "$query")"
+  done
+done
+test "$(sql restored_main_test "SELECT count(*) FROM users WHERE role='admin'")" = 1
+test "$(sql restored_main_test "SELECT count(*) FROM events WHERE event_type='security.settings.updated'")" = 1
+test "$(sql restored_main_test "SELECT sum(balance_minor) FROM wallets WHERE type='funds'")" = 99000000
+# Fresh restore targets have no prior sessions. Invalidate the copied credentials
+# while closed, before allowing a client to connect.
+test "$(sql restored_main_test "SELECT count(*)>0 FROM personal_access_tokens")" = t
+sql restored_main_test "BEGIN; UPDATE casino_availability SET mode='closed';
+ DELETE FROM personal_access_tokens; DELETE FROM account_challenges; DELETE FROM login_challenges;
+ DELETE FROM oauth_state; DELETE FROM oauth_exchange; COMMIT;"
+test "$(sql restored_main_test "SELECT count(*) FROM personal_access_tokens")" = 0
+test "$(sql restored_main_test "SELECT count(*) FROM rank_xp_entries WHERE awarded_wager_minor=1000000")" = 1
+test "$(sql restored_main_test "SELECT count(*) FROM bets WHERE is_closed AND bet_minor=payout_minor")" = 1
+test "$(sql restored_slots_test "SELECT count(*) FROM slotegrator_games WHERE game_id IS NOT NULL")" = 1
+echo 'PASS both schemas and outbox restored'
+compose up -d --wait --no-deps go-restore-redis
+compose up -d --wait --no-deps go-restored
+compose exec -T go-restored sh -ec 'wget -S -O /dev/null http://127.0.0.1:8080/api/public/languages 2>&1 | grep -q "503 Service Unavailable"'
+sql restored_main_test "UPDATE casino_availability SET mode='open'"
+compose run --rm -T --no-deps -e CASINO_CHECK_RESTORED=yes go-check -test.run '^TestRestoredLogin$'
+test "$(sql restored_main_test 'SELECT count(*) FROM personal_access_tokens')" = 1
+echo 'PASS restored API with isolated Redis, maintenance and fresh admin login'

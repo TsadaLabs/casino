@@ -4,21 +4,19 @@ namespace Tests\Feature;
 
 use App\Models\Event;
 use App\Models\User;
-use Laravel\Sanctum\Sanctum;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class AdminEventsTest extends TestCase
+#[Group('catalog-contract')]
+class AdminEventsTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     private function actingAsAdmin(): User
     {
         $admin = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'admin', 'email_verified_at' => now(),
         ]);
 
-        Sanctum::actingAs($admin);
+        $this->withToken($admin->createToken('fixture')->plainTextToken);
 
         return $admin;
     }
@@ -36,7 +34,7 @@ class AdminEventsTest extends TestCase
             'role' => 'player',
         ]);
 
-        Sanctum::actingAs($user);
+        $this->withToken($user->createToken('fixture')->plainTextToken);
 
         $response = $this->getJson('/api/admin/events');
 
@@ -92,6 +90,22 @@ class AdminEventsTest extends TestCase
             'links' => ['first', 'last', 'prev', 'next'],
             'meta' => ['path', 'per_page', 'next_cursor', 'prev_cursor'],
         ]);
+    }
+
+    public function test_admin_event_cursor_and_search_are_stable_across_timestamp_ties(): void
+    {
+        $this->actingAsAdmin();
+        $time = now()->startOfSecond();
+        foreach (['alpha', 'beta'] as $name) {
+            Event::create(['event_type' => 'fixture.'.$name, 'timestamp' => $time, 'incident_id' => 'fixture-'.$name, 'source' => 'fixture']);
+        }
+        $url = '/api/admin/events?per_page=1';
+        $first = $this->getJson($url)->assertOk()->assertJsonPath('data.0.event_type', 'fixture.beta');
+        $next = $this->getJson($url.'&cursor='.$first->json('meta.next_cursor'))->assertOk()->assertJsonPath('data.0.event_type', 'fixture.alpha');
+        $this->getJson($url.'&cursor='.$next->json('meta.prev_cursor'))->assertOk()->assertJsonPath('data.0.event_type', 'fixture.beta');
+        $this->getJson($url.'&search=FIXTURE-alpha&from=2000-01-01&to=2099-01-01')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson($url.'&user_id=999999')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($url.'&from=invalid')->assertUnprocessable();
     }
 
     public function test_admin_can_filter_events_by_event_type_and_user_id(): void

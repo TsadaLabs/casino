@@ -6,13 +6,12 @@ use App\Models\Currency;
 use App\Models\Provider;
 use App\Models\ProviderCurrencyRoute;
 use Illuminate\Support\Facades\Cache;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PublicBootstrapTest extends TestCase
+#[Group('catalog-contract')]
+class PublicBootstrapTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     protected function setUp(): void
     {
         parent::setUp();

@@ -28,6 +28,10 @@ The project is under active development. Independent operators can share improve
 
 The rules engine is documented as an MVP. The dummy withdrawal handler simulates settlement for development. Live games, payments, message delivery and optional media hosting each depend on the operator's provider arrangements. A TsadaLabs subscription is optional. Operator membership and paid support are planned. [Commercial model](COMMERCIAL.md)
 
+## Go release candidate
+
+**v0.3.0-rc.1** targets isolated evaluation with empty databases and dedicated Redis. See the [Go runtime and release verification guide](docs/go-runtime.md) before using any candidate image. The stable setup command and dashboard updates below remain on Laravel v0.2.2. Keep the two installations separate.
+
 ## Architecture
 
 nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and to a Laravel 12 API running on PHP 8.4. The API owns authentication, wallet writes and provider callbacks. It uses PostgreSQL for platform data and a separate PostgreSQL connection for Slotegrator data. Supervisor runs Laravel queue workers. Laravel Reverb delivers WebSocket events to Laravel Echo clients. Compose also defines Redis. The default Laravel queue and cache stores use the database.
@@ -175,6 +179,10 @@ Run API tests through the isolated test wrapper.
 ```
 
 The wrapper checks both PostgreSQL connections in the test profile. See [agent and build instructions](AGENTS.md), the [contribution guide](CONTRIBUTING.md) and [Copilot command conventions](.github/copilot-instructions.md).
+
+See the [standalone Go runtime](docs/go-runtime.md) for the five commands and the disposable installation test. Run `./scripts/test-go-runtime.sh` for a PHP-free rehearsal or add `--switch` for the isolated Laravel → Go → Laravel client comparison. Production deployments still use the existing release path.
+
+The [Go migration pilot](docs/go-migration.md) covers public and protected reads plus selected writes on isolated test databases. To compare the same PHP fixtures against Laravel and the test-only Go service, run `./scripts/test-safe.sh --target=both`. Compare state changes separately with `./scripts/test-safe.sh --target=writes`. To repeat one scenario on both targets, append `--filter=BetProjectionWriteTest`. Use the default isolated test database names and run one suite at a time. See the [checkpoint log](docs/go-migration-log.md) for verified results and remaining work.
 
 - [Rules engine](apps/api/docs/rules-engine-foundation.md) and [bonus accounting policies](apps/api/docs/bonus-policy-modes.md)
 - [Banner management](apps/api/docs/banner-management-admin-guide.md) and [admin image uploads](apps/api/docs/admin-image-uploads.md)

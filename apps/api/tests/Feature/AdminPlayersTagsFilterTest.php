@@ -6,21 +6,19 @@ use App\Models\Country;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserTag;
-use Laravel\Sanctum\Sanctum;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class AdminPlayersTagsFilterTest extends TestCase
+#[Group('catalog-contract')]
+class AdminPlayersTagsFilterTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     private function actingAsAdmin(): User
     {
         $admin = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'admin', 'email_verified_at' => now(),
         ]);
 
-        Sanctum::actingAs($admin);
+        $this->withToken($admin->createToken('fixture')->plainTextToken);
 
         return $admin;
     }

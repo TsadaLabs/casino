@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Bonus;
 use App\Models\Currency;
 use App\Models\User;
-use App\Models\UserBonus;
 use App\Models\Wallet;
 use App\Services\UserBonusService;
 use App\Support\Bonus\BonusPolicy;
@@ -13,12 +12,13 @@ use App\Support\Bonus\BonusStatus;
 use App\Support\Bonus\BonusType;
 use App\Support\Bonus\UserBonusStatus;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use Tests\Traits\ReadContracts;
 
 class PlayerBonusTest extends TestCase
 {
-    use RefreshAllDatabases;
+    use ReadContracts;
 
     private function createActiveNoDepositBonus(Currency $currency): Bonus
     {
@@ -38,11 +38,13 @@ class PlayerBonusTest extends TestCase
         ]);
     }
 
+    #[Group('catalog-contract')]
     public function test_guest_cannot_access_player_bonuses(): void
     {
-        $this->getJson('/api/player/bonuses')->assertUnauthorized();
+        $this->contractRead('GET', '/api/player/bonuses', server: ['HTTP_ACCEPT' => 'application/json'])->assertUnauthorized();
     }
 
+    #[Group('catalog-contract')]
     public function test_player_can_list_own_bonuses(): void
     {
         $currency = Currency::factory()->create(['code' => 'USD']);
@@ -73,9 +75,10 @@ class PlayerBonusTest extends TestCase
             'source_type' => 'manual',
         ]);
 
-        Sanctum::actingAs($player);
-
-        $response = $this->getJson('/api/player/bonuses');
+        $response = $this->contractRead('GET', '/api/player/bonuses', server: [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$player->createToken('contract')->plainTextToken,
+        ]);
 
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
@@ -86,8 +89,16 @@ class PlayerBonusTest extends TestCase
         $response->assertJsonPath('data.0.snapshot_json.win_mode', BonusPolicy::WIN_MODE_LOCK_TO_BONUS);
         $response->assertJsonPath('data.0.is_claimable', false);
         $response->assertJsonPath('data.0.status', UserBonusStatus::ACTIVE);
+
+        $this->app['auth']->forgetGuards();
+        $admin = User::factory()->create(['role' => 'admin', 'email_verified_at' => now()]);
+        $this->contractRead('GET', '/api/admin/players/'.$player->id.'/bonuses', server: [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$admin->createToken('fixture')->plainTextToken,
+        ])->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.user_id', $player->id);
     }
 
+    #[Group('catalog-contract')]
     public function test_claimable_bonus_is_listed_as_offered(): void
     {
         $currency = Currency::factory()->create(['code' => 'EUR']);
@@ -108,9 +119,10 @@ class PlayerBonusTest extends TestCase
             'source_type' => 'manual',
         ]);
 
-        Sanctum::actingAs($player);
-
-        $response = $this->getJson('/api/player/bonuses');
+        $response = $this->contractRead('GET', '/api/player/bonuses', server: [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$player->createToken('contract')->plainTextToken,
+        ]);
 
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
@@ -120,6 +132,7 @@ class PlayerBonusTest extends TestCase
         $response->assertJsonPath('data.0.snapshot_json.is_claimable', true);
     }
 
+    #[Group('catalog-contract')]
     public function test_second_non_claimable_bonus_is_listed_as_pending(): void
     {
         $currency = Currency::factory()->create(['code' => 'GBP']);
@@ -149,9 +162,10 @@ class PlayerBonusTest extends TestCase
             'source_type' => 'manual',
         ]);
 
-        Sanctum::actingAs($player);
-
-        $response = $this->getJson('/api/player/bonuses');
+        $response = $this->contractRead('GET', '/api/player/bonuses', server: [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$player->createToken('contract')->plainTextToken,
+        ]);
 
         $response->assertOk();
         $response->assertJsonCount(2, 'data');

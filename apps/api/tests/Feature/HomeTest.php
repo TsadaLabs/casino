@@ -6,13 +6,13 @@ use App\Models\Category;
 use App\Models\Game;
 use App\Models\Publisher;
 use App\Settings\GeneralSettings;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use App\Settings\LobbySettings;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class HomeTest extends TestCase
+#[Group('catalog-contract')]
+class HomeTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     public function test_home_returns_categories_and_publishers_created_by_factories(): void
     {
         $categories = Category::factory()->count(12)->create();
@@ -86,5 +86,36 @@ class HomeTest extends TestCase
                 'image_url' => $publisher->image_url,
             ]);
         }
+    }
+
+    public function test_lobby_limits_apply_to_each_category_after_filtering_inactive_games(): void
+    {
+        $settings = app(LobbySettings::class);
+        $settings->category_rows_count = 2;
+        $settings->category_row_games_limit = 1;
+        $settings->publishers_menu_limit = 1;
+        $settings->save();
+
+        $publisher = Publisher::factory()->create(['name' => 'Amber']);
+        Publisher::factory()->create(['name' => 'Blue']);
+        foreach (['Third' => 3, 'First' => 1, 'Second' => 2] as $name => $position) {
+            $category = Category::factory()->create(['sort_order' => $position, 'name' => $name]);
+            foreach (['Z', 'A', 'B'] as $prefix) {
+                $category->games()->attach(Game::factory()->create([
+                    'publisher_id' => $publisher->id,
+                    'name' => $prefix.' '.$name,
+                    'is_active' => $prefix !== 'A',
+                ]));
+            }
+        }
+
+        $this->getJson('/api/public/home')->assertOk()
+            ->assertJsonCount(2, 'data.categories')
+            ->assertJsonCount(1, 'data.categories.0.games')
+            ->assertJsonCount(1, 'data.categories.1.games')
+            ->assertJsonPath('data.categories.0.games.0.name', 'B First')
+            ->assertJsonPath('data.categories.1.games.0.name', 'B Second')
+            ->assertJsonCount(1, 'data.publishers')
+            ->assertJsonPath('data.publishers.0.name', 'Amber');
     }
 }

@@ -11,14 +11,12 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Models\WithdrawalRequest;
-use Laravel\Sanctum\Sanctum;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PlayerPaymentsTest extends TestCase
+#[Group('catalog-contract')]
+class PlayerPaymentsTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     public function test_player_can_list_payments_with_request_statuses(): void
     {
         $player = User::factory()->create(['role' => 'player']);
@@ -74,7 +72,7 @@ class PlayerPaymentsTest extends TestCase
             'idempotency_key' => 'pay-dep-1',
         ]);
 
-        DepositRequest::query()->create([
+        $deposit = DepositRequest::query()->create([
             'user_id' => $player->id,
             'wallet_id' => $wallet->id,
             'currency_id' => $currency->id,
@@ -112,7 +110,7 @@ class PlayerPaymentsTest extends TestCase
             'meta' => [],
         ]);
 
-        WithdrawalRequest::query()->create([
+        $withdrawal = WithdrawalRequest::query()->create([
             'user_id' => $player->id,
             'wallet_id' => $wallet->id,
             'currency_id' => $currency->id,
@@ -140,7 +138,7 @@ class PlayerPaymentsTest extends TestCase
             'idempotency_key' => 'pay-other-1',
         ]);
 
-        Sanctum::actingAs($player);
+        $this->withToken($player->createToken('contract')->plainTextToken);
 
         $response = $this->getJson('/api/player/payments?per_page=20');
 
@@ -155,5 +153,42 @@ class PlayerPaymentsTest extends TestCase
         $response->assertJsonPath('data.1.type', Payment::TYPE_DEPOSIT);
         $response->assertJsonPath('data.1.status', DepositRequest::STATUS_CONFIRMED);
         $response->assertJsonPath('data.1.amount_major', 10);
+
+        $this->getJson('/api/player/payments?status=pending_approval')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/player/payments?provider_id=999999')->assertUnprocessable();
+        $this->getJson('/api/player/transactions?transaction_scope=invalid')->assertUnprocessable();
+        $this->getJson('/api/player/transactions?from=2099-01-01')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/player/transactions?type=withdrawal&wallet_id='.$wallet->id)
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.approval_required', true);
+
+        foreach (['payments', 'transactions'] as $name) {
+            $base = '/api/player/'.$name.'?per_page=1';
+            $first = $this->getJson($base)->assertOk()->assertJsonPath('data.0.type', 'withdrawal');
+            $cursor = $first->json('meta.next_cursor');
+            if ($name === 'payments') {
+                $this->assertIsArray($cursor);
+                $this->assertSame($cursor[0], $cursor[1]);
+                $cursor = $cursor[0];
+            }
+            $this->assertIsString($cursor);
+            $second = $this->getJson($base.'&cursor='.$cursor)->assertOk()->assertJsonPath('data.0.type', 'deposit');
+            $this->getJson($base.'&cursor='.$second->json('meta.prev_cursor'))->assertOk()->assertJsonPath('data.0.type', 'withdrawal');
+        }
+
+        $paths = ['deposit-requests' => $deposit, 'withdrawal-requests' => $withdrawal];
+        foreach ($paths as $name => $record) {
+            $base = '/api/player/'.$name;
+            $this->getJson($base.'?provider_id='.$provider->id)->assertOk()->assertJsonCount(1, 'data');
+            $this->getJson($base.'/'.$record->id)->assertOk()->assertJsonPath('data.id', $record->id)
+                ->assertJsonMissingPath('data.meta')->assertJsonMissingPath('data.provider');
+            $this->getJson($base.'?status=unknown')->assertUnprocessable();
+        }
+        $this->getJson('/api/player/withdrawal-requests?requires_manual_approval=0')->assertOk()->assertJsonCount(0, 'data');
+        $this->app['auth']->forgetGuards();
+        $this->withToken($otherPlayer->createToken('contract')->plainTextToken);
+        foreach ($paths as $name => $record) {
+            $this->getJson('/api/player/'.$name)->assertOk()->assertJsonCount(0, 'data');
+            $this->getJson('/api/player/'.$name.'/'.$record->id)->assertNotFound();
+        }
     }
 }

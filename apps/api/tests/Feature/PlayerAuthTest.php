@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contracts\SmsSender;
+use App\Models\Country;
 use App\Models\Currency;
 use App\Models\User;
 use App\Models\Wallet;
@@ -11,13 +12,11 @@ use App\Settings\SecuritySettings;
 use App\Support\Events\EventType;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\AuthHandoffTestCase;
 
-class PlayerAuthTest extends TestCase
+class PlayerAuthTest extends AuthHandoffTestCase
 {
-    use RefreshAllDatabases;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -42,6 +41,7 @@ class PlayerAuthTest extends TestCase
             ->assertJsonPath('data.registration_flow', 'phone');
     }
 
+    #[Group('catalog-contract')]
     public function test_email_passwordless_flow_creates_player_only_after_otp(): void
     {
         Notification::fake();
@@ -87,6 +87,8 @@ class PlayerAuthTest extends TestCase
             'user_id' => $player->id,
             'source' => 'player_passwordless_auth_service',
         ]);
+
+        $this->assertPlayerHandoff($player, $verify);
     }
 
     public function test_existing_email_player_logs_in_with_otp_without_password(): void
@@ -205,11 +207,143 @@ class PlayerAuthTest extends TestCase
 
         $this->postJson('/api/player/auth/verify', [
             'challenge_id' => $start->json('data.challenge_id'),
-            'code' => '000000',
+            'code' => $this->emailOtpCode() === '000000' ? '000001' : '000000',
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('code');
 
         $this->assertDatabaseMissing('users', ['email' => 'invalid-code@example.com']);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_expired_challenge_denies_resend_and_verification_without_registration(): void
+    {
+        Notification::fake();
+        $challenge = $this->startEmailRegistration();
+        $this->travel(301)->seconds();
+        $this->postJson('/api/player/auth/resend', ['challenge_id' => $challenge['challenge_id']])
+            ->assertUnprocessable()->assertJsonValidationErrors('challenge_id');
+        $this->postJson('/api/player/auth/verify', $challenge)
+            ->assertUnprocessable()->assertJsonValidationErrors('challenge_id');
+
+        Notification::assertCount(1);
+        $this->assertNoRegistration();
+    }
+
+    public function test_attempt_limit_consumes_the_challenge_even_when_the_next_code_is_correct(): void
+    {
+        Notification::fake();
+        config(['auth.player_passwordless_otp_max_attempts' => 2]);
+        $challenge = $this->startEmailRegistration();
+        $wrong = $challenge['code'] === '000000' ? '000001' : '000000';
+        for ($i = 0; $i < 2; $i++) {
+            $this->postJson('/api/player/auth/verify', ['code' => $wrong] + $challenge)
+                ->assertUnprocessable()->assertJsonPath('errors.code.0', 'The verification code is incorrect.');
+        }
+        $this->postJson('/api/player/auth/verify', $challenge)
+            ->assertUnprocessable()->assertJsonPath('errors.code.0', 'Too many invalid attempts. Request a new code.');
+        $this->postJson('/api/player/auth/verify', $challenge)
+            ->assertUnprocessable()->assertJsonValidationErrors('challenge_id');
+        $this->assertNoRegistration();
+    }
+
+    public function test_resend_refreshes_expiry_but_cannot_exceed_the_challenge_limit(): void
+    {
+        Notification::fake();
+        config(['auth.player_passwordless_otp_resend_limit' => 1]);
+        $challenge = $this->startEmailRegistration();
+        $id = ['challenge_id' => $challenge['challenge_id']];
+        $this->travel(280)->seconds();
+        Notification::fake();
+        $this->postJson('/api/player/auth/resend', $id)->assertOk()
+            ->assertJsonPath('data.challenge_id', $id['challenge_id'])
+            ->assertJsonPath('data.otp_expires_in_seconds', 300);
+        $renewed = $this->emailOtpCode();
+
+        $this->travel(31)->seconds();
+        $this->postJson('/api/player/auth/resend', $id)->assertUnprocessable()
+            ->assertJsonPath('errors.challenge_id.0', 'Resend limit reached. Start again later.');
+        Notification::assertCount(1);
+        $this->assertNoRegistration();
+        $this->postJson('/api/player/auth/verify', $id + ['code' => $renewed])->assertOk();
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+        $this->assertDatabaseCount('wallets', 1);
+    }
+
+    public function test_restricted_country_denies_an_already_issued_challenge(): void
+    {
+        Notification::fake();
+        $challenge = $this->startEmailRegistration();
+        Country::create(['code' => 'CY', 'name' => 'Cyprus', 'is_enabled' => true, 'is_restricted' => true]);
+        $this->travel(31)->seconds();
+        $headers = ['CF-IPCountry' => 'CY'];
+        $this->postJson('/api/player/auth/resend', ['challenge_id' => $challenge['challenge_id']], $headers)
+            ->assertStatus(451)->assertJsonPath('error_code', 'country_blocked');
+        $this->postJson('/api/player/auth/verify', $challenge, $headers)
+            ->assertStatus(451)->assertJsonPath('error_code', 'country_blocked');
+
+        Notification::assertCount(1);
+        $this->assertNoRegistration();
+    }
+
+    public function test_admin_email_cannot_obtain_a_player_token_or_be_registered_as_a_player(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->unverified()->create(['role' => 'admin', 'email' => 'challenge@example.test']);
+        $challenge = $this->startEmailRegistration();
+        $this->postJson('/api/player/auth/verify', $challenge)
+            ->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->postJson('/api/player/auth/verify', $challenge)
+            ->assertUnprocessable()->assertJsonValidationErrors('challenge_id');
+        $this->assertSame('admin', $admin->fresh()->role);
+        $this->assertNull($admin->fresh()->email_verified_at);
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    private function startEmailRegistration(): array
+    {
+        $start = $this->postJson('/api/player/auth/start', [
+            'intent' => 'register', 'identifier' => 'challenge@example.test', 'terms_accepted' => true,
+        ])->assertOk();
+
+        return ['challenge_id' => $start->json('data.challenge_id'), 'code' => $this->emailOtpCode()];
+    }
+
+    private function assertNoRegistration(): void
+    {
+        $this->assertDatabaseMissing('users', ['email' => 'challenge@example.test']);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertDatabaseCount('wallets', 0);
+        $this->assertDatabaseMissing('events', ['event_type' => EventType::OTP_PLAYER_VERIFIED]);
+    }
+
+    public function test_reusing_a_verified_challenge_does_not_issue_another_token(): void
+    {
+        Notification::fake();
+        $start = $this->postJson('/api/player/auth/start', [
+            'intent' => 'register', 'identifier' => 'once@example.test', 'terms_accepted' => true,
+        ])->assertOk();
+        $verification = [
+            'challenge_id' => $start->json('data.challenge_id'),
+            'code' => $this->emailOtpCode(),
+        ];
+        $this->postJson('/api/player/auth/verify', $verification)->assertOk();
+        $this->postJson('/api/player/auth/verify', $verification)->assertUnprocessable();
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+    }
+
+    public function test_start_route_throttles_different_identifiers_from_the_same_address(): void
+    {
+        Notification::fake();
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/player/auth/start', [
+                'intent' => 'register', 'identifier' => 'throttle-'.$i.'@example.test', 'terms_accepted' => true,
+            ])->assertOk();
+        }
+        $this->postJson('/api/player/auth/start', [
+            'intent' => 'register', 'identifier' => 'limit@example.test', 'terms_accepted' => true,
+        ])->assertTooManyRequests()->assertHeader('Retry-After');
+        Notification::assertCount(10);
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
@@ -246,7 +380,7 @@ class PlayerAuthTest extends TestCase
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->postJson('/api/player/auth/start', [
                 'intent' => 'register',
-                'identifier' => 'limited@example.com',
+                'identifier' => $attempt % 2 ? '  Limited@EXAMPLE.com ' : 'limited@example.com',
                 'terms_accepted' => true,
             ])->assertOk();
         }

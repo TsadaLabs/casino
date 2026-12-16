@@ -1,0 +1,53 @@
+# This overlay only runs against disposable data on the isolated candidate network.
+services:
+  casino-api:
+    build: {context: ./apps/api-go, target: runtime}
+  casino-admin:
+    build: {context: ., dockerfile: docker/admin/Dockerfile.prod}
+    environment:
+      NUXT_PUBLIC_API_BASE_URL: http://casino-api:8080
+  casino-player:
+    build: {context: ., dockerfile: docker/frontend/Dockerfile.prod}
+    environment:
+      NUXT_PUBLIC_API_BASE_URL: http://casino-api:8080
+  release-check:
+    build: {context: ./docker/go-test, dockerfile: Dockerfile.release-check}
+    network_mode: none
+    working_dir: /repo
+    volumes:
+      - .:/repo:ro
+    command: ["python3", "-B", "-m", "unittest", "discover", "-s", "tests/operator"]
+  release-browser:
+    build: {context: ., dockerfile: docker/catalog-test/Dockerfile}
+    networks: [candidate]
+    environment:
+      TEST_ADMIN_PASSWORD: ${CASINO_ADMIN_PASSWORD:?}
+      SWITCH_API: http://casino-api:8080
+      SWITCH_ADMIN: http://casino-admin:3001
+      RELEASE_PLAYER: http://casino-player:3000
+  release-postgres:
+    image: postgres:17-alpine
+    networks: [candidate]
+    environment:
+      POSTGRES_DB: casino_main_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - ./docker/go-test/init.sql:/docker-entrypoint-initdb.d/install.sql:ro
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "casino_main_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  release-redis:
+    image: redis:7-alpine
+    networks: [candidate]
+    tmpfs: [/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+networks:
+  candidate:
+    internal: true

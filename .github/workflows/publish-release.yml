@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+      - '!v*-rc.*'
 
 permissions:
   contents: read
@@ -12,6 +13,8 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  contracts:
+    uses: ./.github/workflows/catalog-contracts.yml
   test:
     runs-on: ubuntu-latest
     steps:
@@ -24,7 +27,7 @@ jobs:
       - run: docker compose -f docker-compose.yml -f docker-compose.override.yml run --rm --no-deps frontend sh -ec 'npm ci --include=optional && node --experimental-strip-types --test tests/*.test.mjs'
 
   build-and-push:
-    needs: test
+    needs: [test, contracts]
     permissions:
       contents: read
       packages: write

@@ -4,13 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Game;
 use App\Models\Publisher;
-use Tests\Traits\RefreshAllDatabases;
-use Tests\TestCase;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PublicPublisherTest extends TestCase
+#[Group('catalog-contract')]
+class PublicPublisherTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     public function test_index_returns_cursor_paginated_publishers(): void
     {
         Publisher::factory()->count(5)->create();
@@ -98,5 +97,14 @@ class PublicPublisherTest extends TestCase
         $response = $this->getJson('/api/public/publishers/unknown-slug/games');
 
         $response->assertNotFound();
+    }
+
+    public function test_show_returns_metadata_and_rejects_an_unknown_slug(): void
+    {
+        $publisher = Publisher::factory()->create(['social_links' => ['site' => 'https://example.test']]);
+
+        $this->getJson('/api/public/publishers/'.$publisher->slug)->assertOk()
+            ->assertJsonPath('data.social_links.site', 'https://example.test');
+        $this->getJson('/api/public/publishers/unknown-slug')->assertNotFound();
     }
 }

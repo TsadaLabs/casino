@@ -1,0 +1,108 @@
+package commands
+
+import (
+	"fmt"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"testing"
+)
+
+func TestIsolatedFeeds(t *testing.T) {
+	if os.Getenv("CASINO_RUN_ACCEPTANCE") != "yes" {
+		t.Skip("run scripts/test-go-runtime.sh")
+	}
+	const dsn = "postgres://casino_writer@go-postgres:5432/casino_main_test?sslmode=disable"
+	if os.Getenv("CASINO_WRITE_DSN") != dsn || os.Getenv("CASINO_SLOTS_DATABASE") != "casino_slots_test" {
+		t.Fatal("wrong test targets")
+	}
+	ctx := t.Context()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	main, e := pgxpool.New(ctx, dsn)
+	check(e)
+	defer main.Close()
+	slots, e := pgxpool.New(ctx, "postgres://casino_writer@go-postgres:5432/casino_slots_test?sslmode=disable")
+	check(e)
+	defer slots.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/manifest":
+			fmt.Fprint(w, `{"data":{"snapshot_cursor":"s"}}`)
+		case "/studios":
+			fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000001","name":"Studio","slug":"studio"}]}`)
+		case "/games":
+			if r.Header.Get("X-Sign") != "" {
+				fmt.Fprint(w, `{"items":[{"uuid":"test-game","name":"Card","provider":"Studio"}],"_meta":{"currentPage":1,"totalCount":1,"pageCount":1}}`)
+			} else {
+				fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000002","studio_uuid":"00000000-0000-4000-8000-000000000001","name":"Card","slug":"card"}]}`)
+			}
+		case "/changes":
+			fmt.Fprint(w, `{"data":[],"meta":{"next_cursor":"c","has_more":false}}`)
+		case "/game-tags":
+			fmt.Fprint(w, `{"items":[{"code":"one","label":"First"}],"_meta":{"currentPage":1,"totalCount":1,"pageCount":1}}`)
+		case "/self-validate":
+			fmt.Fprint(w, `{"success":true}`)
+		case "/api/v3/ticker/price":
+			fmt.Fprint(w, `[{"symbol":"ETHUSDT","price":"55000"}]`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	opts := Options{GamingURL: srv.URL, SlotURL: srv.URL, GamingKey: "test", MerchantID: "local", MerchantKey: "local"}
+	_, e = SyncRates(ctx, main, srv.URL)
+	check(e)
+	_, e = main.Exec(ctx, "INSERT INTO providers(name,slug,type,is_active) VALUES ('Feed','gamingdbx','catalog',true),('Slot','slotegrator','game',true)")
+	check(e)
+	step := func(db *pgxpool.Pool, kind string, id int64, page int) {
+		t.Helper()
+		check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			phase := strconv.Itoa(page)
+			if err := opts.FeedPage(ctx, tx, main, kind, id, phase); err != nil {
+				return err
+			}
+			tag, e := tx.Exec(ctx, "UPDATE job_outbox SET completed_at=now() WHERE kind=$1 AND source_id=$2 AND phase=$3 AND completed_at IS NULL", kind, id, phase)
+			if tag.RowsAffected() != 1 && e == nil {
+				return invalidPage
+			}
+			return e
+		}))
+	}
+	var id int64
+	for range 2 {
+		check(main.QueryRow(ctx, `INSERT INTO catalog_sync_runs(provider_id,status,mode) SELECT id,'queued','full' FROM providers WHERE slug='gamingdbx' RETURNING id`).Scan(&id))
+		_, e = main.Exec(ctx, "INSERT INTO catalog_jobs VALUES($1)", id)
+		check(e)
+		for i := 1; i <= 3; i++ {
+			step(main, "catalog", id, i)
+		}
+	}
+	for _, resource := range []string{"games", "games", "tags", "catalog-link", "validation", "tags"} {
+		check(slots.QueryRow(ctx, `INSERT INTO slotegrator_sync_runs(status,resource,meta) VALUES('queued',$1,'{}') RETURNING id`, resource).Scan(&id))
+		_, e = slots.Exec(ctx, "INSERT INTO slot_sync_jobs VALUES($1,$2)", id, resource)
+		check(e)
+		if id == 6 {
+			_, e = slots.Exec(ctx, "UPDATE slotegrator_sync_runs SET status='cancelling' WHERE id=$1", id)
+			check(e)
+		}
+		step(slots, "slotsync", id, 1)
+	}
+	var ok bool
+	check(main.QueryRow(ctx, `SELECT (SELECT count(*) FROM games)=1 AND (SELECT count(*) FROM publishers)=1 AND (SELECT count(*) FROM catalog_sync_runs WHERE committed_cursor='c' AND status='completed')=2`).Scan(&ok))
+	if !ok {
+		t.Fatal("duplicate catalog or cursor mismatch")
+	}
+	check(slots.QueryRow(ctx, `SELECT (SELECT count(*) FROM slotegrator_games WHERE game_id IS NOT NULL)=1 AND (SELECT count(*) FROM slotegrator_tags)=1 AND (SELECT count(*) FROM slotegrator_sync_runs WHERE status='cancelled')=1`).Scan(&ok))
+	if !ok {
+		t.Fatal("slot link or cancellation failed")
+	}
+}

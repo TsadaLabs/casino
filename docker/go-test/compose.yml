@@ -1,0 +1,103 @@
+# Isolated test servers with no host ports, no persistent data and no operator credentials.
+x-config: &config
+  CASINO_WRITE_DSN: postgres://casino_writer@go-postgres:5432/casino_main_test?sslmode=disable
+  CASINO_READ_DSN: postgres://casino_reader@go-postgres:5432/casino_main_test?sslmode=disable
+  CASINO_SLOTS_DATABASE: casino_slots_test
+  CASINO_REDIS_URL: redis://go-redis:6379/0
+  CASINO_PUBLIC_API_URL: https://api.example.test
+  CASINO_ORIGINS: http://browser.test,http://127.0.0.1:3000,http://switch-admin:3001
+  CASINO_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+  CASINO_SLOT_MERCHANT: local
+  CASINO_SLOT_KEY: ${TEST_SLOT_KEY:?required}
+  CASINO_WS_KEY: test-app
+  CASINO_WS_SECRET: ${TEST_WS_SECRET:?required}
+  CASINO_LISTEN: ":8080"
+x-bootstrap: &bootstrap
+  CASINO_ADMIN_EMAIL: admin@example.test
+  CASINO_ADMIN_PASSWORD: ${TEST_ADMIN_PASSWORD:?required}
+  CASINO_READ_ROLE: casino_reader
+  CASINO_WRITE_ROLE: casino_writer
+  CASINO_SLOTS_DATABASE: casino_slots_test
+  CASINO_MIGRATE_DSN: postgres://postgres@go-postgres:5432/casino_main_test?sslmode=disable
+x-runtime: &runtime
+  image: open-casino-standalone:local-test
+  pull_policy: never
+  profiles: [test]
+  networks: [go-private]
+  read_only: true
+  environment: *config
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+x-health: &health
+  test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/up"]
+  interval: 2s
+  timeout: 2s
+  retries: 12
+services:
+  go-postgres:
+    image: postgres:17-alpine
+    profiles: [test]
+    networks: [go-private]
+    environment:
+      POSTGRES_DB: casino_main_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - ./docker/go-test/init.sql:/docker-entrypoint-initdb.d/install.sql:ro
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "casino_main_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  go-redis: &redis-test
+    image: redis:7-alpine
+    profiles: [test]
+    networks: [go-private]
+    tmpfs: [/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  go-restore-redis:
+    <<: *redis-test
+  go-restored:
+    <<: *runtime
+    command: [api]
+    healthcheck: *health
+    environment:
+      <<: *config
+      CASINO_WRITE_DSN: postgres://casino_writer@go-postgres:5432/restored_main_test?sslmode=disable
+      CASINO_READ_DSN: postgres://casino_reader@go-postgres:5432/restored_main_test?sslmode=disable
+      CASINO_SLOTS_DATABASE: restored_slots_test
+      CASINO_REDIS_URL: redis://go-restore-redis:6379/0
+  go-install:
+    <<: *runtime
+    command: [migrate]
+    environment: *bootstrap
+  go-api:
+    <<: *runtime
+    build: {context: ./apps/api-go, target: runtime}
+    command: [api]
+    healthcheck: *health
+  go-worker:
+    <<: *runtime
+    command: [worker]
+  go-scheduler:
+    <<: *runtime
+    command: [scheduler]
+  go-ws:
+    <<: *runtime
+    command: [websocket]
+    healthcheck: *health
+  go-check:
+    profiles: [test]
+    build: {context: ./apps/api-go, target: checks}
+    environment:
+      <<: *config
+      CASINO_RUN_ACCEPTANCE: "yes"
+      CASINO_ADMIN_PASSWORD: ${TEST_ADMIN_PASSWORD:?required}
+    networks: [go-private]
+networks:
+  go-private:
+    internal: true

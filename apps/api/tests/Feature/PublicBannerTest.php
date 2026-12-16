@@ -8,13 +8,12 @@ use App\Support\Banners\BannerAudience;
 use App\Support\Banners\BannerLinkType;
 use App\Support\Banners\BannerStatus;
 use Illuminate\Support\Facades\Cache;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PublicBannerTest extends TestCase
+#[Group('catalog-contract')]
+class PublicBannerTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -102,6 +101,39 @@ class PublicBannerTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Authenticated');
+    }
+
+    public function test_content_validation_missing_placement_and_inactive_placement(): void
+    {
+        $this->getJson('/api/public/banners')->assertUnprocessable();
+        $this->getJson('/api/public/banners?placement=missing')->assertNotFound();
+        $this->getJson('/api/public/bootstrap?audience=unknown')->assertUnprocessable();
+        $this->getJson('/api/public/banners?placement=hero&audience=unknown&locale=12345678901')->assertUnprocessable();
+        BannerPlacement::create(['key' => 'archived', 'label' => 'Archived', 'is_active' => false]);
+        $this->getJson('/api/public/banners?placement=archived')->assertOk()->assertExactJson(['data' => []]);
+    }
+
+    public function test_bootstrap_cache_separates_audiences_and_locales_and_respects_the_item_limit(): void
+    {
+        $placement = BannerPlacement::create([
+            'key' => 'hero', 'label' => 'Hero', 'is_active' => true, 'include_in_bootstrap' => true, 'max_items' => 1,
+        ]);
+        foreach (['guests', 'authenticated', 'all'] as $index => $audience) {
+            $banner = $this->createBanner([
+                'audience' => $audience, 'title' => ['de' => 'DE '.$audience, 'en' => 'EN '.$audience],
+                'subtitle' => ['it' => ' Prima ', 'fr' => 'Autre'],
+            ]);
+            $placement->items()->create(['banner_id' => $banner->id, 'sort_order' => $index, 'is_active' => true]);
+        }
+
+        foreach (['guests', 'authenticated'] as $audience) {
+            foreach (['de', 'en'] as $locale) {
+                $this->getJson("/api/public/bootstrap?locale={$locale}&audience={$audience}")->assertOk()
+                    ->assertJsonCount(1, 'data.banners.placements.hero')
+                    ->assertJsonPath('data.banners.placements.hero.0.title', strtoupper($locale).' '.$audience)
+                    ->assertJsonPath('data.banners.placements.hero.0.subtitle', 'Prima');
+            }
+        }
     }
 
     /**

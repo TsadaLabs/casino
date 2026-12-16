@@ -8,12 +8,13 @@ use App\Models\Provider;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use Tests\Traits\ReadContracts;
 
 class AdminCpayCurrencyTest extends TestCase
 {
-    use RefreshAllDatabases;
+    use ReadContracts;
 
     private function actingAsAdmin(): User
     {
@@ -45,10 +46,15 @@ class AdminCpayCurrencyTest extends TestCase
         ]);
     }
 
+    #[Group('catalog-contract')]
     public function test_admin_can_list_stored_cpay_currencies(): void
     {
-        $this->actingAsAdmin();
-        $provider = $this->createCpayProvider();
+        $admin = User::factory()->create(['role' => 'admin', 'email_verified_at' => now()]);
+        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$admin->createToken('fixture')->plainTextToken];
+        $read = fn () => $this->contractRead('GET', '/api/admin/providers/cpay/currencies', server: $headers);
+        $read()->assertNotFound();
+        $this->createCpayProvider();
+        $read()->assertOk()->assertJsonCount(0, 'data');
 
         CpayCurrency::query()->create([
             'cpay_currency_id' => 'currency-btc',
@@ -65,12 +71,14 @@ class AdminCpayCurrencyTest extends TestCase
             'last_synced_at' => now(),
         ]);
 
-        $this->getJson('/api/admin/providers/cpay/currencies')
+        $read()
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.cpay_currency_id', 'currency-btc')
             ->assertJsonPath('data.0.name', 'BTC')
-            ->assertJsonPath('data.0.node_type', 'btc');
+            ->assertJsonPath('data.0.node_type', 'btc')
+            ->assertJsonPath('data.0.replenish_minimum_value', '0.00010000')
+            ->assertJsonMissingPath('data.0.meta');
     }
 
     public function test_admin_can_refresh_stored_cpay_currencies(): void

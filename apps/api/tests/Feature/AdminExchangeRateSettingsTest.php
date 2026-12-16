@@ -7,12 +7,13 @@ use App\Models\ExchangeRate;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use Tests\Traits\ReadContracts;
 
 class AdminExchangeRateSettingsTest extends TestCase
 {
-    use RefreshAllDatabases;
+    use ReadContracts;
 
     private function actingAsAdmin(): User
     {
@@ -39,13 +40,20 @@ class AdminExchangeRateSettingsTest extends TestCase
         $response->assertForbidden();
     }
 
+    #[Group('catalog-contract')]
     public function test_admin_can_read_latest_exchange_rates(): void
     {
-        $this->actingAsAdmin();
+        $admin = User::factory()->create(['role' => 'admin', 'email_verified_at' => now()]);
+        $headers = ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$admin->createToken('fixture')->plainTextToken];
+        $read = fn () => $this->contractRead('GET', '/api/admin/settings/exchange-rates', server: $headers);
+        $read()->assertOk()->assertExactJson(['data' => ['last_fetched_at' => null, 'rates' => []]]);
 
         $usd = Currency::factory()->create(['code' => 'USD']);
         $eur = Currency::factory()->create(['code' => 'EUR']);
 
+        $newest = now()->startOfSecond();
+        ExchangeRate::create(['base_currency_id' => $usd->id, 'quote_currency_id' => $eur->id,
+            'rate' => '2.000000000000', 'fetched_at' => $newest]);
         ExchangeRate::query()->create([
             'base_currency_id' => $usd->id,
             'quote_currency_id' => $eur->id,
@@ -53,9 +61,13 @@ class AdminExchangeRateSettingsTest extends TestCase
             'fetched_at' => now()->subMinute(),
         ]);
 
-        $response = $this->getJson('/api/admin/settings/exchange-rates');
+        ExchangeRate::create(['base_currency_id' => $eur->id, 'quote_currency_id' => $usd->id,
+            'rate' => '1.098901098901', 'fetched_at' => $newest->copy()->subMinutes(2)]);
+        $response = $read();
 
-        $response->assertOk();
+        $response->assertOk()->assertJsonCount(2, 'data.rates')
+            ->assertJsonPath('data.last_fetched_at', $newest->toIso8601String())
+            ->assertJsonPath('data.rates.1.rate', '1.098901098901');
         $response->assertJsonPath('data.rates.0.base_currency', 'USD');
         $response->assertJsonPath('data.rates.0.quote_currency', 'EUR');
         $response->assertJsonPath('data.rates.0.rate', '0.910000000000');

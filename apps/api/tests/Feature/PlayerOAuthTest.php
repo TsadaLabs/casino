@@ -8,13 +8,11 @@ use App\Models\Provider;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\AuthHandoffTestCase;
 
-class PlayerOAuthTest extends TestCase
+class PlayerOAuthTest extends AuthHandoffTestCase
 {
-    use RefreshAllDatabases;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -78,6 +76,7 @@ class PlayerOAuthTest extends TestCase
         $this->assertSame('https://app.example.test/auth/oauth/callback?provider=google&code=exchange-code', $callbackUrl);
     }
 
+    #[Group('catalog-contract')]
     public function test_google_callback_creates_player_social_account_wallets_and_exchange_token(): void
     {
         $this->createOAuthProvider('google');
@@ -149,6 +148,8 @@ class PlayerOAuthTest extends TestCase
             'email' => 'player@example.test',
         ]);
         $this->assertDatabaseCount('wallets', 1);
+
+        $this->assertPlayerHandoff($user, $exchange);
     }
 
     public function test_callback_reuses_existing_linked_social_account(): void
@@ -284,6 +285,125 @@ class PlayerOAuthTest extends TestCase
         $this->assertSame('login', $query['intent'] ?? null);
         $this->assertStringContainsString('No account was found', $query['message'] ?? '');
         $this->assertDatabaseMissing('users', ['email' => 'unknown@example.test']);
+    }
+
+    public function test_oauth_state_expires_and_cannot_be_used_with_another_provider(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake();
+        $this->createOAuthProvider('google');
+        $this->createOAuthProvider('facebook');
+        $state = $this->startOAuthAndReturnState('google');
+        $this->assertCallbackFailure('facebook', $state, 'OAuth state is invalid or expired.');
+        $this->assertCallbackFailure('google', $state, 'OAuth state is invalid or expired.');
+        $state = $this->startOAuthAndReturnState('facebook');
+        $this->travel(601)->seconds();
+        $this->assertCallbackFailure('facebook', $state, 'OAuth state is invalid or expired.');
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_missing_provider_code_consumes_state_before_any_request(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake();
+        $this->createOAuthProvider('google');
+        $state = $this->startOAuthAndReturnState('google');
+        $this->assertCallbackFailure('google', $state, 'OAuth authorization code is missing.', '');
+        $this->assertCallbackFailure('google', $state, 'OAuth state is invalid or expired.');
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('social_accounts', 0);
+    }
+
+    public function test_failed_provider_exchange_and_missing_profile_fields_do_not_register_players(): void
+    {
+        Http::preventStrayRequests();
+        $this->createOAuthProvider('google');
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::sequence()
+                ->pushStatus(503)
+                ->push([])
+                ->push(['access_token' => 'fake'])
+                ->push(['access_token' => 'fake']),
+            'https://openidconnect.googleapis.com/v1/userinfo' => Http::sequence()
+                ->push(['email' => 'fixture@example.test'])
+                ->push(['sub' => 'fixture']),
+        ]);
+        foreach ([
+            'OAuth token exchange failed.',
+            'OAuth provider did not return an access token.',
+            'OAuth provider did not return an account identifier.',
+            'Your social account did not provide an email address.',
+        ] as $message) {
+            $state = $this->startOAuthAndReturnState('google', [], 'register', true);
+            $this->assertCallbackFailure('google', $state, $message);
+            $this->assertCallbackFailure('google', $state, 'OAuth state is invalid or expired.');
+        }
+        Http::assertSentCount(6);
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('social_accounts', 0);
+        $this->assertDatabaseCount('wallets', 0);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_facebook_callback_cannot_be_replayed_and_exchange_expires(): void
+    {
+        $code = $this->facebookExchangeCode();
+        $this->travel(301)->seconds();
+        $this->postJson('/api/player/oauth/exchange', ['code' => $code])
+            ->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->assertDatabaseCount('social_accounts', 1);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_exchange_checks_current_role_and_consumes_the_code_on_denial(): void
+    {
+        $code = $this->facebookExchangeCode();
+        $user = User::sole();
+        foreach (['admin', 'player'] as $role) {
+            $user->forceFill(['role' => $role])->save();
+            $this->postJson('/api/player/oauth/exchange', ['code' => $code])
+                ->assertUnprocessable()->assertJsonValidationErrors('code');
+        }
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    private function facebookExchangeCode(): string
+    {
+        Http::preventStrayRequests();
+        $this->createOAuthProvider('facebook');
+        $state = $this->startOAuthAndReturnState('facebook', [], 'register', true);
+        Http::fake([
+            'https://graph.facebook.com/v20.0/oauth/access_token' => Http::response(['access_token' => 'fake']),
+            'https://graph.facebook.com/v20.0/me*' => Http::response([
+                'id' => 'fixture',
+                'email' => 'FB@Example.test',
+                'picture' => ['data' => ['url' => 'https://example.test/fixture.png']],
+            ]),
+        ]);
+        $response = $this->getJson("/api/player/oauth/facebook/callback?state={$state}&code=fixture");
+        $response->assertRedirect();
+        $query = $this->redirectQuery($response->headers->get('Location'));
+        $this->assertSame('register', $query['intent']);
+        $this->assertTrue(isset($query['code']) && ! isset($query['token']));
+        $this->assertDatabaseHas('social_accounts', ['provider' => 'facebook', 'provider_user_id' => 'fixture',
+            'avatar_url' => 'https://example.test/fixture.png', 'email' => 'fb@example.test']);
+        $this->assertCallbackFailure('facebook', $state, 'OAuth state is invalid or expired.');
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+
+        return $query['code'];
+    }
+
+    private function assertCallbackFailure(string $provider, string $state, string $message, string $code = 'fixture'): void
+    {
+        $response = $this->getJson("/api/player/oauth/{$provider}/callback?state={$state}&code={$code}");
+        $response->assertRedirect();
+        $query = $this->redirectQuery($response->headers->get('Location'));
+        $this->assertSame('oauth_failed', $query['error'] ?? null);
+        $this->assertSame($message, $query['message'] ?? null);
+        $this->assertFalse(isset($query['code']) || isset($query['token']));
     }
 
     public function test_oauth_registration_requires_terms_acceptance(): void

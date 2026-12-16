@@ -5,13 +5,12 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\Game;
 use App\Models\Publisher;
-use Tests\Traits\RefreshAllDatabases;
-use Tests\TestCase;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PublicCategoryTest extends TestCase
+#[Group('catalog-contract')]
+class PublicCategoryTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     public function test_index_returns_cursor_paginated_categories(): void
     {
         Category::factory()->count(5)->create();
@@ -113,6 +112,12 @@ class PublicCategoryTest extends TestCase
 
         $secondPageResponse->assertOk();
         $secondPageResponse->assertJsonCount(2, 'data');
+
+        $prev = $secondPageResponse->json('meta.prev_cursor');
+        $this->assertNotNull($prev);
+        $back = $this->getJson('/api/public/categories/slots-category/games?per_page=2&cursor='.urlencode($prev));
+        $back->assertOk()->assertJsonPath('meta.prev_cursor', null);
+        $this->assertSame($firstPageResponse->json('data'), $back->json('data'));
 
         $this->assertTrue(
             collect($secondPageResponse->json('data'))

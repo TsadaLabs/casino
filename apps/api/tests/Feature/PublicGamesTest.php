@@ -6,13 +6,12 @@ use App\Models\Category;
 use App\Models\Currency;
 use App\Models\Game;
 use App\Models\Publisher;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PublicGamesTest extends TestCase
+#[Group('catalog-contract')]
+class PublicGamesTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     public function test_show_returns_game_by_slug(): void
     {
         $publisher = Publisher::factory()->create();
@@ -134,5 +133,57 @@ class PublicGamesTest extends TestCase
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
         $response->assertJsonPath('data.0.id', $matchingGame->id);
+    }
+
+    public function test_inactive_games_are_absent_from_all_public_catalog_routes(): void
+    {
+        $publisher = Publisher::factory()->create();
+        $category = Category::factory()->create();
+        $game = Game::factory()->create(['publisher_id' => $publisher->id, 'is_active' => false]);
+        $category->games()->attach($game);
+
+        $this->getJson('/api/public/games')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/public/games/'.$game->slug)->assertNotFound();
+        $this->getJson('/api/public/categories/'.$category->slug.'/games')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/public/publishers/'.$publisher->slug.'/games')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_invalid_parameters_return_validation_errors(): void
+    {
+        foreach (['0', '101', 'bad'] as $value) {
+            $this->getJson('/api/public/games?per_page='.$value)
+                ->assertUnprocessable()->assertJsonValidationErrors('per_page');
+        }
+
+        $this->getJson('/api/public/games?search='.str_repeat('x', 256))
+            ->assertUnprocessable()->assertJsonValidationErrors('search');
+    }
+
+    public function test_paging_back_returns_the_first_games_in_original_order(): void
+    {
+        $games = Game::factory()->count(3)->create();
+        $uri = '/api/public/games?per_page=2';
+        $first = $this->getJson($uri)->assertOk();
+        $second = $this->getJson($uri.'&cursor='.$first->json('meta.next_cursor'))->assertOk();
+        $second->assertJsonPath('meta.next_cursor', null)->assertJsonCount(1, 'data');
+        $back = $this->getJson($uri.'&cursor='.$second->json('meta.prev_cursor'))->assertOk();
+
+        $back->assertJsonPath('meta.prev_cursor', null);
+        $this->assertSame($games->take(2)->pluck('id')->all(), array_column($back->json('data'), 'id'));
+    }
+
+    public function test_primary_image_uses_the_largest_area_and_keeps_variant_order(): void
+    {
+        $game = Game::factory()->create();
+        $image = $game->images()->create(['is_primary' => true]);
+        $image->variants()->createMany([
+            ['width' => 320, 'height' => 90, 'url' => 'https://example.test/wide.webp'],
+            ['width' => 200, 'height' => 200, 'url' => 'https://example.test/square.webp'],
+        ]);
+
+        $this->getJson('/api/public/games/'.$game->slug)->assertOk()
+            ->assertJsonPath('data.image_url', 'https://example.test/square.webp')
+            ->assertJsonPath('data.images.0.variants.0.width', 200)
+            ->assertJsonPath('data.images.0.variants.1.width', 320);
     }
 }

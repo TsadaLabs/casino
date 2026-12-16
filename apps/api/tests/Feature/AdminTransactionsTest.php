@@ -7,21 +7,19 @@ use App\Models\LedgerEntry;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wallet;
-use Laravel\Sanctum\Sanctum;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class AdminTransactionsTest extends TestCase
+#[Group('catalog-contract')]
+class AdminTransactionsTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     private function actingAsAdmin(): User
     {
         $admin = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'admin', 'email_verified_at' => now(),
         ]);
 
-        Sanctum::actingAs($admin);
+        $this->withToken($admin->createToken('fixture')->plainTextToken);
 
         return $admin;
     }
@@ -55,7 +53,7 @@ class AdminTransactionsTest extends TestCase
             'role' => 'player',
         ]);
 
-        Sanctum::actingAs($player);
+        $this->withToken($player->createToken('fixture')->plainTextToken);
 
         $this->getJson('/api/admin/transactions')->assertForbidden();
         $this->getJson('/api/admin/transactions/'.$transaction->id)->assertForbidden();
@@ -216,6 +214,25 @@ class AdminTransactionsTest extends TestCase
         $response->assertJsonPath('data.currency.code', 'EUR');
         $response->assertJsonPath('data.ledger_entry.direction', LedgerEntry::DIRECTION_DEBIT);
         $response->assertJsonPath('data.ledger_entry.balance_after_minor', 117000);
+    }
+
+    public function test_admin_cursor_retains_large_integer_amounts_and_wallet_scope(): void
+    {
+        $this->actingAsAdmin();
+        $user = User::factory()->create(['role' => 'player']);
+        $wallet = Wallet::factory()->create(['user_id' => $user->id]);
+        $ledger = app(\App\Services\LedgerService::class);
+        $ledger->deposit($user->id, $wallet->currency_id, Wallet::TYPE_FUNDS, 9007199254740993, 'fixture-large');
+        $ledger->withdrawal($user->id, $wallet->currency_id, Wallet::TYPE_FUNDS, 10, 'fixture-small');
+        $url = '/api/admin/transactions?wallet_id='.$wallet->id.'&per_page=1';
+        $first = $this->getJson($url)->assertOk()->assertJsonPath('data.0.amount', 10);
+        $cursor = $first->json('links.next');
+        $this->assertNotNull($cursor);
+        $this->getJson($url.'&'.parse_url($cursor, PHP_URL_QUERY))->assertOk()
+            ->assertJsonPath('data.0.amount', 9007199254740993)
+            ->assertJsonPath('data.0.ledger_entry.balance_after_minor', 9007199254740993);
+        $this->getJson($url.'&search=fixture-small&from=2000-01-01&to=2099-01-01')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson($url.'&status=invalid')->assertUnprocessable();
     }
 
     public function test_admin_gets_not_found_for_missing_transaction(): void

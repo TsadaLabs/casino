@@ -7,18 +7,16 @@ use App\Models\Provider;
 use App\Models\ProviderCurrencyRoute;
 use App\Models\User;
 use App\Models\Wallet;
-use Laravel\Sanctum\Sanctum;
-use Tests\TestCase;
-use Tests\Traits\RefreshAllDatabases;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\CatalogTestCase;
 
-class PlayerPaymentOptionTest extends TestCase
+#[Group('catalog-contract')]
+class PlayerPaymentOptionTest extends CatalogTestCase
 {
-    use RefreshAllDatabases;
-
     public function test_player_can_list_payment_options_for_wallet_currency(): void
     {
         $user = User::factory()->create(['role' => 'player']);
-        Sanctum::actingAs($user);
+        $this->withToken($user->createToken('contract')->plainTextToken);
 
         $usdt = Currency::factory()->create(['code' => 'USDT', 'name' => 'Tether']);
         $btc = Currency::factory()->create(['code' => 'BTC', 'name' => 'Bitcoin']);
@@ -97,5 +95,15 @@ class PlayerPaymentOptionTest extends TestCase
             ->assertJsonPath('data.providers.1.routes.0.network_code', 'INTERNAL')
             ->assertJsonMissingPath('data.providers.0.name')
             ->assertJsonMissingPath('data.providers.0.slug');
+
+        $base = '/api/player/wallets/'.$wallet->id.'/payment-options';
+        $this->getJson($base.'?direction=withdrawal')->assertOk()->assertJsonCount(1, 'data.providers')
+            ->assertJsonPath('data.providers.0.flow', 'test-payment')->assertJsonMissingPath('data.providers.0.config');
+        $this->getJson($base)->assertUnprocessable();
+        $this->getJson($base.'?direction=other')->assertUnprocessable();
+        $bonus = Wallet::factory()->create(['user_id' => $user->id, 'currency_id' => $usdt->id, 'type' => Wallet::TYPE_BONUS]);
+        $this->getJson('/api/player/wallets/'.$bonus->id.'/payment-options?direction=deposit')->assertNotFound();
+        $other = Wallet::factory()->create();
+        $this->getJson('/api/player/wallets/'.$other->id.'/payment-options?direction=deposit')->assertForbidden();
     }
 }
