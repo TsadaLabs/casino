@@ -786,3 +786,17 @@ See the [runtime guide](go-runtime.md) for reproduction and recovery. All data a
 - The [Go release workflow](../.github/workflows/publish-go-candidate.yml) uses a separate prerelease channel, excludes RC tags from the Laravel publisher and leaves the stable image tags alone. It requires the migration contracts, builds and tests the distribution images and signs the three image digests plus the operator Compose checksum.
 - The [release rehearsal](../scripts/test-go-release.sh) passed on disposable databases with a private Redis. Both Nuxt runtime images, new administrator login, synthetic settings change, blocked country, SSR and Chromium search passed on the Go operator topology. Added Docker CLI and the Compose plugin for two existing configuration checks in the offline test container. All 22 operator tests passed, including six new candidate tests with ephemeral signing material. Actionlint checked the workflows.
 - The [verification guide](go-runtime.md) describes the candidate boundary. No stable upgrade or deployment is included. Registry publication and the actual signature require the hosted run. External provider and financial acceptance remain open.
+
+## 2026-12-16 · v0.3.0-rc.1 published and verified
+
+- Published [v0.3.0-rc.1](https://github.com/TsadaLabs/casino/releases/tag/v0.3.0-rc.1) from commit `41289e933235d074f69682b4b39f4952294d0237` as a GitHub prerelease. Only the tag was pushed. Stable v0.2.2, main and operator deployments remain unchanged.
+- The [hosted release run](https://github.com/TsadaLabs/casino/actions/runs/49797218970) passed fast checks, full contract comparison, candidate installation and publication. GHCR returned `denied` during the initial API push and later during the admin push. Repeating failed jobs succeeded on the third attempt without changing permissions or the tag. Use the final signed digests below because each attempt rebuilt and tested the images.
+- Downloaded the three release assets. Verified the publisher signature, source revision, version and Compose checksum. Direct registry inspection confirmed all three version tags matched the final signed manifest.
+
+| GHCR package | Verified digest |
+| --- | --- |
+| tsada-go-api | `sha256:6a8dc18cf2c64e0a7a32fdc180694538811579d990c14cf927ede50f7a2380c4` |
+| tsada-go-frontend | `sha256:b7ee2ff11d2bf6795640917a1f44d5b73cd6325ca99ef4055069b765e80745d2` |
+| tsada-go-admin | `sha256:d5688590d4ec5a60f8239699de8304c80c5c845d47e7b93928efd7ac0ef52e7a` |
+
+Evaluation remains limited to fresh, separate infrastructure and synthetic operations. Real provider acceptance, production readiness and managed upgrades remain open.
