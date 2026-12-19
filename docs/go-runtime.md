@@ -7,15 +7,17 @@ Use Linux with Docker Compose v2 and a trusted source checkout. The `./casino` l
 1. Provision two empty PostgreSQL 17 databases on one cluster, an owner with schema privileges, distinct read and write login roles and a dedicated Redis instance. These services must be reachable from the Compose network. Use a dedicated host or reserve Compose project `casino-go` on this daemon.
 2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep provider credentials on the operator host.
 3. Choose a unique WebSocket secret and a bootstrap password of 12–72 bytes. Set actual HTTPS player and API URLs, exact browser origins and a WebSocket hostname. Keep external traffic closed until health and login checks succeed.
-4. Verify the signed manifest and configuration, then install. The example uses the first published Go candidate for evaluation. It does not import any previous data.
+4. Verify the signed manifest and configuration, then install. The example uses the second Go candidate for evaluation. It does not import any previous data.
 
 ```bash
-./casino plan --version v0.3.0-rc.1
-./casino setup --version v0.3.0-rc.1
+./casino plan --version v0.3.0-rc.2
+./casino setup --version v0.3.0-rc.2
 ./casino status
 ```
 
 All commands accept `--root DIR`. To verify offline metadata, provide `--bundle DIR` containing `go-release.json`, `go-release.json.sig` and `go-candidate.yaml` alongside the exact `--version`. Installation pulls the three signed image digests from GHCR. The operator requires the exact embedded template. Changing that template or verification key requires a reviewed operator upgrade.
+
+For an RC1 installation created with this operator, use `./casino plan --version v0.3.0-rc.2` and then `./casino update --version v0.3.0-rc.2` during a maintenance window. The automatic channel skips RC2.
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
 

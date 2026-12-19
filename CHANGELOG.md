@@ -4,11 +4,24 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.3.0-rc.2 - 2026-12-19
+
+### Go release candidate
+
+This prerelease is for isolated evaluation with synthetic data. Use the [Go operator guide](https://github.com/TsadaLabs/casino/blob/v0.3.0-rc.2/docs/go-runtime.md) from this tag. Verify the signed manifest and Compose template before starting the services.
+
 ### Changed
 
 - Go provides the API, WebSocket service, worker, scheduler and migrations. Retired the PHP runtime, comparison harness, installer and publishing pipeline from the default branch. The [archive](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference) preserves the reference implementation.
 - Replaced the reference runner with native HTTP, ledger, rule, recovery and browser tests. Added opt-in local sandbox deposits and isolated invalid rule outcomes.
 - Added a Go operator with pinned release verification, paired backups, resumable migrations, optional dashboard scheduling and stable-only automatic updates. Existing installations are unchanged.
+- Both Nuxt clients now connect directly through Pusher JS. The Go WebSocket service reports the number of online players to verified administrators.
+
+### Installation and compatibility
+
+- Fresh installations require two empty PostgreSQL databases, dedicated Redis and HTTPS ingress. The signed manifest pins all three images.
+- The minimum source version for an explicit Go update is `v0.3.0-rc.1`. The operator requires a verified installation record. Manual RC1 installations need separate handling. The database migrations are unchanged from RC1.
+- Automatic updates skip prereleases. There is no Laravel data import. Keep real funds, live traffic and production provider credentials out of this evaluation.
 
 ## 0.3.0-rc.1 - 2026-12-16
 
