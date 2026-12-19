@@ -9,8 +9,7 @@ export TEST_WS_SECRET TEST_ADMIN_PASSWORD TEST_SLOT_KEY
 export COMPOSE_PROJECT_NAME="casino-go-check-$$"
 dc=(docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test -p "$COMPOSE_PROJECT_NAME" -f docker/go-test/compose.yml)
 case "${1:-}" in
-  --switch) dc+=(-f docker/go-test/switch.yml) ;;
-  "") ;;
+  ""|--contracts) ;;
   *) exit 2 ;;
 esac
 compose() { "${dc[@]}" "$@"; }
@@ -42,6 +41,11 @@ test "$(sql casino_slots_test "SELECT count(*) FROM pg_tables WHERE schemaname='
 echo 'PASS occupied schema refused'
 compose run --rm -T --no-deps go-install
 compose run --rm -T --no-deps go-install
+for component in main slots; do
+  compose exec -T go-postgres createdb -U postgres -T "casino_${component}_test" "contract_${component}_test"
+done
+compose run --rm -T --no-deps -e CASINO_TEST_CONTRACTS=yes go-check -test.v=false -test.run '^TestRoute(Contracts|Inventory)$'
+if [ "${1:-}" = --contracts ]; then exit 0; fi
 # Reproduce the state after only the slots transaction committed.
 compose exec -T go-postgres createdb -U postgres -T casino_slots_test resume_slots_test
 compose exec -T go-postgres createdb -U postgres resume_main_test
@@ -71,27 +75,6 @@ fi
 compose run --rm -T --no-deps --entrypoint /payments go-check -test.v -test.run '^TestIsolated(Payout|Feeds|Identity)$'
 compose up -d --wait --no-deps go-api go-ws go-worker go-scheduler
 compose run --rm -T --no-deps go-check
-if [ "${1:-}" = --switch ]; then
-  ./scripts/test-safe.sh --target=switch
-  APP_KEY="base64:$(openssl rand -base64 32)"
-  export APP_KEY
-  compose exec -d -e APP_KEY -e APP_DEBUG=false -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync api-test \
-    sh -ec 'exec php -S 0.0.0.0:8088 -t public public/index.php >/dev/null 2>&1'
-  unset APP_KEY
-  sql casino_main_test "UPDATE countries SET is_restricted=true WHERE code='CY';
-    WITH c AS (INSERT INTO categories(name,slug) VALUES('Synthetic catalog','synthetic') RETURNING id),
-    g AS (INSERT INTO games(name,slug,publisher_id,is_active,created_at,updated_at) SELECT 'Catalog routing fixture','routing-fixture',id,true,now(),now() FROM publishers WHERE slug='studio' RETURNING id)
-    INSERT INTO category_game SELECT c.id,g.id FROM c CROSS JOIN g"
-  compose build switch-admin switch-browser
-  compose up -d --no-deps switch-admin
-  for stage in Reference Candidate return; do
-    export API_BACKEND=api-test:8088
-    if [ "$stage" = Candidate ]; then export API_BACKEND=go-api:8080; fi
-    compose up -d --wait --no-deps --force-recreate switch-proxy
-    compose run --rm -T --no-deps switch-browser node browser.mjs "$API_BACKEND" "$stage"
-  done
-  test "$(sql casino_main_test "SELECT payload #>> '{}' FROM settings WHERE name='horizontal_logo_url' AND \"group\"='general'")" = /Candidate.png
-fi
 # A stopped worker cannot consume the test event before its stream disappears.
 compose stop -t 3 go-worker
 sql casino_main_test "BEGIN;
@@ -140,7 +123,8 @@ for component in main slots; do
 done
 test "$(sql restored_main_test "SELECT count(*) FROM users WHERE role='admin'")" = 1
 test "$(sql restored_main_test "SELECT count(*) FROM events WHERE event_type='security.settings.updated'")" = 1
-test "$(sql restored_main_test "SELECT sum(balance_minor) FROM wallets WHERE type='funds'")" = 99000000
+test "$(sql restored_main_test "SELECT sum(balance_minor) FROM wallets WHERE type='funds' AND user_id=(SELECT id FROM users WHERE email='new@example.test')")" = 132
+test "$(sql restored_main_test "SELECT sum(balance_minor) FROM wallets WHERE type='funds'")" = 99000132
 # Fresh restore targets have no prior sessions. Invalidate the copied credentials
 # while closed, before allowing a client to connect.
 test "$(sql restored_main_test "SELECT count(*)>0 FROM personal_access_tokens")" = t

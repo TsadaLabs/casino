@@ -1,4 +1,4 @@
-// Package commands contains shared HTTP handlers and an isolated contract entry point.
+// Package commands contains HTTP handlers for the Go service.
 package commands
 
 import (
@@ -11,7 +11,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"open-casino/api-go/internal/dbjson"
 	"open-casino/api-go/internal/routeaudit"
 	"strconv"
 	"strings"
@@ -21,80 +20,11 @@ import (
 
 type routeMux = routeaudit.Mux
 
-type pilot struct {
+type apiService struct {
 	main, slots *pgxpool.Pool
 	runtime     *Options
 }
 type fields map[string]any
-
-func connect(database string) *pgxpool.Pool {
-	cfg, err := pgxpool.ParseConfig("")
-	if err != nil || cfg.ConnConfig.Host != "postgres-test" || cfg.ConnConfig.Database != "tsada_test" {
-		log.Fatal("unexpected test database")
-	}
-	cfg.ConnConfig.Database = database
-	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
-	cfg.AfterConnect = dbjson.AfterConnect
-	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "4000"
-	if database == "tsada_test_slotegrator" {
-		cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
-	}
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		log.Fatal("could not initialize test database")
-	}
-	return pool
-}
-func RunPilot() {
-	s := pilot{main: connect("tsada_test"), slots: connect("tsada_test_slotegrator")}
-	defer s.main.Close()
-	defer s.slots.Close()
-	mux := routeaudit.New("write")
-	s.registerFinancial(mux)
-	mux.HandleFunc("GET /api/player/oauth/{provider}/redirect", s.oauth)
-	mux.HandleFunc("GET /api/player/oauth/{provider}/callback", s.oauth)
-	mux.HandleFunc("POST /api/player/oauth/exchange", s.oauth)
-	for _, action := range []string{"login", "register", "verify-otp", "resend-otp"} {
-		mux.HandleFunc("POST /api/admin/"+action, s.adminAuth)
-	}
-	for _, action := range []string{"start", "resend", "verify"} {
-		mux.HandleFunc("POST /api/player/auth/"+action, s.passwordless)
-	}
-	mux.HandleFunc("POST /api/player/email-verification/request", s.playerEmail)
-	mux.HandleFunc("POST /api/player/email-verification/verify", s.playerEmail)
-	mux.HandleFunc("GET /api/admin/settings/updates", s.updateStatus)
-	mux.HandleFunc("POST /api/admin/settings/updates/{action}", s.updateStatus)
-	mux.HandleFunc("POST /api/admin/catalog/clear", s.clearCatalog)
-	mux.HandleFunc("POST /api/admin/media/images/presign", s.media)
-	mux.HandleFunc("POST /api/admin/media/images/complete", s.media)
-	s.registerSyncCommands(mux)
-	s.registerSlotTools(mux)
-	mux.HandleFunc("POST /api/admin/providers/cpay/currencies/refresh", s.refreshCpay)
-	mux.HandleFunc("POST /api/admin/settings/exchange-rates/sync", s.syncRates)
-	mux.HandleFunc("POST /api/admin/currency-routes", s.editCurrencyRoute)
-	mux.HandleFunc("PUT /api/admin/currency-routes/{id}", s.editCurrencyRoute)
-	mux.HandleFunc("DELETE /api/admin/currency-routes/{id}", s.editCurrencyRoute)
-	mux.HandleFunc("POST /contracts/project-transactions/{id}", s.projectBet)
-	mux.HandleFunc("POST /contracts/ledger-fixtures/{fixture}", s.postFixture)
-	mux.HandleFunc("POST /contracts/recorded-events/{event}", s.processRecordedEvent)
-	mux.HandleFunc("GET /api/admin/settings/email-sender", s.editSettings)
-	mux.HandleFunc("PUT /api/admin/settings/email-sender", s.editSettings)
-	mux.HandleFunc("GET /up", func(w http.ResponseWriter, r *http.Request) {
-		if s.main.Ping(r.Context()) != nil || s.slots.Ping(r.Context()) != nil {
-			w.WriteHeader(503)
-		}
-	})
-	mux.HandleFunc("POST /api/broadcasting/auth", s.authorizePrivateChannel)
-	mux.HandleFunc("POST /api/public/sessions", s.launch)
-	mux.HandleFunc("POST /api/player/sessions", s.launch)
-	mux.HandleFunc("POST /api/internal/frontend-tracking/bootstrap", s.tracking)
-	s.registerLocal(mux)
-	if mux.Listing() {
-		return
-	}
-	server := http.Server{Addr: ":8091", Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 12 * time.Second}
-	log.Fatal(server.ListenAndServe())
-}
 
 type launchRequest struct {
 	user        *int64
@@ -124,14 +54,14 @@ func fail(w http.ResponseWriter, err error) {
 	send(w, 500, fields{"message": "Server Error"})
 }
 
-func (s pilot) launch(w http.ResponseWriter, r *http.Request) {
+func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 	var in launchRequest
 	if r.URL.Path == "/api/player/sessions" {
 		actor, ok := s.playerAccess(w, r)
 		if !ok {
 			return
 		}
-		if s.runtime != nil && actor.Role != "player" {
+		if actor.Role != "player" {
 			send(w, 403, fields{"message": "Forbidden."})
 			return
 		}
@@ -209,17 +139,16 @@ func (s pilot) launch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if s.runtime != nil {
-		var active bool
-		if err = s.main.QueryRow(ctx, "SELECT is_active FROM games WHERE id=$1", in.GameID).Scan(&active); err != nil || !active {
-			send(w, 404, fields{"message": "Game unavailable."})
-			return
-		}
-		if len(s.runtime.LaunchOrigins) == 0 || s.runtime.SlotURL == "" {
-			invalid(w, "game_id", "Slotegrator provider config is not available.")
-			return
-		}
+	var active bool
+	if err = s.main.QueryRow(ctx, "SELECT is_active FROM games WHERE id=$1", in.GameID).Scan(&active); err != nil || !active {
+		send(w, 404, fields{"message": "Game unavailable."})
+		return
 	}
+	if len(s.runtime.LaunchOrigins) == 0 || s.runtime.SlotURL == "" {
+		invalid(w, "game_id", "Slotegrator provider config is not available.")
+		return
+	}
+
 	var id int64
 	err = s.main.QueryRow(ctx, `INSERT INTO game_sessions(game_id,currency_id,session_type,redirect_url,status,created_at,updated_at,user_id)
      VALUES($1,$2,$3,'','pending',now(),now(),$4) RETURNING id`, in.GameID, in.CurrencyID, in.SessionType, in.user).Scan(&id)
@@ -238,7 +167,7 @@ func (s pilot) launch(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	key, err := s.slotFixtureKey(ctx)
+	key, err := s.slotKey(ctx)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && key == "") {
 		invalid(w, "game_id", "Slotegrator provider config is not available.")
 		return
@@ -275,7 +204,7 @@ func readJSON(w http.ResponseWriter, r *http.Request) (json.RawMessage, error) {
 	return raw, nil
 }
 
-func (s pilot) registerLocal(mux *routeMux) {
+func (s apiService) registerLocal(mux *routeMux) {
 	mux.HandleFunc("PUT /api/admin/settings/security", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/general", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/withdrawals", s.editThreshold)

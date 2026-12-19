@@ -1,0 +1,132 @@
+# Fresh, isolated installation only. Supply verified image references and
+# freshly provisioned external PostgreSQL and Redis instances. No host ports.
+x-casino: &casino
+  image: ${CASINO_IMAGE:?verified casino image required}
+  read_only: true
+  restart: unless-stopped
+  stop_grace_period: 60s
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  networks: [candidate]
+x-infra: &infra
+  CASINO_SLOTS_DATABASE: ${CASINO_SLOTS_DATABASE:?}
+  CASINO_REDIS_URL: ${CASINO_REDIS_URL:?}
+x-jobs: &jobs
+  <<: *infra
+  CASINO_WRITE_DSN: ${CASINO_WRITE_DSN:?}
+  CASINO_RATES_URL:
+  CASINO_GAMINGDBX_URL:
+x-providers: &providers
+  <<: *jobs
+  CASINO_GAMINGDBX_KEY:
+  CASINO_SLOT_URL:
+  CASINO_SLOT_MERCHANT:
+  CASINO_SLOT_KEY:
+  CASINO_CPAY_URL:
+  CASINO_CPAY_PUBLIC_KEY:
+  CASINO_CPAY_PRIVATE_KEY:
+  CASINO_CPAY_WITHDRAWALS:
+x-endpoints: &endpoints
+  <<: *infra
+  CASINO_READ_DSN: ${CASINO_READ_DSN:?}
+  CASINO_ORIGINS: ${CASINO_ORIGINS:?}
+  CASINO_WS_KEY: ${CASINO_WS_KEY:?}
+  CASINO_WS_SECRET: ${CASINO_WS_SECRET:?}
+  CASINO_TRUSTED_PROXIES:
+  CASINO_LISTEN: ":8080"
+x-health: &health
+  test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/up"]
+  interval: 5s
+  timeout: 3s
+  retries: 12
+x-client: &client
+  NUXT_API_INTERNAL_BASE_URL: http://casino-api:8080
+  NUXT_PUBLIC_API_BASE_URL: ${CASINO_PUBLIC_API_URL:?}
+  NUXT_PUBLIC_REVERB_HOST: ${CASINO_WS_HOST:?}
+  NUXT_PUBLIC_REVERB_PORT: "443"
+  NUXT_PUBLIC_REVERB_SCHEME: https
+  NUXT_PUBLIC_REVERB_APP_KEY: ${CASINO_WS_KEY:?}
+x-installed: &installed
+  casino-migrate:
+    condition: service_completed_successfully
+services:
+  casino-migrate:
+    <<: *casino
+    command: [migrate]
+    restart: "no"
+    environment:
+      CASINO_MIGRATE_DSN: ${CASINO_MIGRATE_DSN:?}
+      CASINO_SLOTS_DATABASE: ${CASINO_SLOTS_DATABASE:?}
+      CASINO_READ_ROLE: ${CASINO_READ_ROLE:?}
+      CASINO_WRITE_ROLE: ${CASINO_WRITE_ROLE:?}
+      CASINO_ADMIN_EMAIL:
+      CASINO_ADMIN_PASSWORD:
+  casino-scheduler:
+    <<: *casino
+    depends_on: *installed
+    command: [scheduler]
+    environment: *jobs
+  casino-worker:
+    <<: *casino
+    depends_on: *installed
+    command: [worker]
+    environment:
+      <<: *providers
+      CASINO_CPAY_PASSWORD:
+      CASINO_CPAY_SIGN:
+      RULES_ENGINE_ENABLED:
+  casino-websocket:
+    <<: *casino
+    depends_on: *installed
+    command: [websocket]
+    environment: *endpoints
+    healthcheck: *health
+  casino-api:
+    <<: *casino
+    command: [api]
+    depends_on:
+      <<: *installed
+      casino-websocket: {condition: service_healthy}
+      casino-worker: {condition: service_started}
+      casino-scheduler: {condition: service_started}
+    environment:
+      <<: [*providers, *endpoints]
+      CASINO_VERSION:
+      CASINO_PUBLIC_API_URL: ${CASINO_PUBLIC_API_URL:?}
+      CASINO_PLAYER_URL: ${CASINO_PLAYER_URL:?}
+      FRONTEND_APP_URL: ${CASINO_PLAYER_URL:?}
+      CASINO_LAUNCH_ORIGINS:
+      CASINO_TRACKING_TOKEN:
+      CASINO_RESEND_KEY:
+      TERMII_BASE_URL:
+      TERMII_SENDER_ID:
+      TERMII_API_KEY:
+      TERMII_CHANNEL:
+      CASINO_SMTP_ADDR:
+      CASINO_SMTP_USER:
+      CASINO_SMTP_PASSWORD:
+      MAIL_FROM_ADDRESS:
+      MAIL_FROM_NAME:
+      CASINO_GOOGLE_CLIENT_ID:
+      CASINO_GOOGLE_CLIENT_SECRET:
+      CASINO_FACEBOOK_CLIENT_ID:
+      CASINO_FACEBOOK_CLIENT_SECRET:
+    healthcheck: *health
+  casino-player:
+    image: ${CASINO_FRONTEND_IMAGE:?verified frontend image required}
+    networks: [candidate]
+    restart: unless-stopped
+    depends_on:
+      casino-api: {condition: service_healthy}
+    environment:
+      <<: *client
+      NUXT_TRACKING_INTERNAL_TOKEN: ${CASINO_TRACKING_TOKEN:-}
+  casino-admin:
+    image: ${CASINO_ADMIN_IMAGE:?verified admin image required}
+    networks: [candidate]
+    restart: unless-stopped
+    depends_on:
+      casino-api: {condition: service_healthy}
+    environment: *client
+networks:
+  candidate: {}

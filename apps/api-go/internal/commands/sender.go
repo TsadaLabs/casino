@@ -49,7 +49,6 @@ func validateSender(w http.ResponseWriter, input fields) (fields, bool) {
 	return result, true
 }
 
-// This GET may initialize settings. It only runs in the isolated write pilot.
 func ensureSender(ctx context.Context, tx pgx.Tx, display string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO settings("group",name,payload,locked,created_at,updated_at)
  SELECT 'mail_sender',v.name,to_json(v.value),false,now(),now() FROM

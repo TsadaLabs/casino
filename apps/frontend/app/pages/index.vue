@@ -58,7 +58,7 @@ const hasSearch = computed(() => searchQuery.value.trim().length > 0)
         TsadaBet runs on <a class="text-emerald-300 hover:underline" href="https://tsadalabs.com/">TsadaLabs</a>
         Casino. Operators choose which games, providers and promotions appear here.
         The <a class="text-emerald-300 hover:underline" href="https://tsadalabs.com/docs/casino">setup guide</a>
-        explains how to run your own copy and connect the Nuxt lobby to the Laravel API.
+        explains how to run your own copy and connect the Nuxt lobby to the Go API.
       </p>
     </section>
   </main>

@@ -19,7 +19,7 @@ var reconcileCpay = errors.New("CPAY reconciliation required.")
 
 // Commit receipt independently. A process exit before settlement leaves a
 // pending receipt. Retrying locks it and commits result and ledger together.
-func (s pilot) receiveCpay(r *http.Request, m cpayMessage, raw string) error {
+func (s apiService) receiveCpay(r *http.Request, m cpayMessage, raw string) error {
 	ctx := r.Context()
 	bit := "0"
 	if m.Status == true {

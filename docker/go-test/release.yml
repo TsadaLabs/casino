@@ -6,24 +6,23 @@ services:
     build: {context: ., dockerfile: docker/admin/Dockerfile.prod}
     environment:
       NUXT_PUBLIC_API_BASE_URL: http://casino-api:8080
+      NUXT_PUBLIC_REVERB_SCHEME: http
+      NUXT_PUBLIC_REVERB_PORT: "8080"
+      NUXT_PUBLIC_REVERB_HOST: casino-websocket
   casino-player:
     build: {context: ., dockerfile: docker/frontend/Dockerfile.prod}
     environment:
       NUXT_PUBLIC_API_BASE_URL: http://casino-api:8080
-  release-check:
-    build: {context: ./docker/go-test, dockerfile: Dockerfile.release-check}
-    network_mode: none
-    working_dir: /repo
-    volumes:
-      - .:/repo:ro
-    command: ["python3", "-B", "-m", "unittest", "discover", "-s", "tests/operator"]
+      NUXT_PUBLIC_REVERB_SCHEME: http
+      NUXT_PUBLIC_REVERB_PORT: "8080"
+      NUXT_PUBLIC_REVERB_HOST: casino-websocket
   release-browser:
-    build: {context: ., dockerfile: docker/catalog-test/Dockerfile}
+    build: {context: ., dockerfile: docker/go-test/Dockerfile.browser}
     networks: [candidate]
     environment:
       TEST_ADMIN_PASSWORD: ${CASINO_ADMIN_PASSWORD:?}
-      SWITCH_API: http://casino-api:8080
-      SWITCH_ADMIN: http://casino-admin:3001
+      RELEASE_API: http://casino-api:8080
+      RELEASE_ADMIN: http://casino-admin:3001
       RELEASE_PLAYER: http://casino-player:3000
   release-postgres:
     image: postgres:17-alpine

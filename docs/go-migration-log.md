@@ -1,6 +1,20 @@
 # Go migration checkpoint log
 
-[Plan and acceptance criteria](go-migration.md)
+[Current guide](go-runtime.md) · [Archived reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference)
+
+## Go-only branch checkpoint
+
+- Saved the pre-removal code, PHP tests and installer at `archive/laravel-reference`, commit `1c01e94`. Removed the backend, PHP-specific test infrastructure, Python installer and old publisher from the default tree. Earlier journal entries below describe historical commands.
+- The [route suite](../apps/api-go/acceptance/contracts_test.go) checks the 222 method/path contracts, anonymous and invalid credentials and role separation. The [regressions](../apps/api-go/acceptance/regressions_test.go) exercise catalog updates, authentication, currency guards, bonuses, media, provider settings and callback rejection. Functional coverage is grouped by behavior. A one-to-one mapping for all historical PHPUnit methods and datasets has not been established.
+- The isolated posting checks cover concurrent replay, ownership, insufficient funds, aborted recording, sandbox deposits and audit delivery counts. Rule checks cover invalid conditions, inactive tags, bonus delivery and replay. The recovery rehearsal verifies both databases, synthetic balances, game settlement, XP, stream recovery, credentials and a fresh login.
+- The signed Go operator validates the original RC1 signature and template, rejects substitutions, protects the upgrade order and records pending deployments. Host command failures and scheduling are tested using simulated command execution. A second signed Go release is needed for a live upgrade rehearsal.
+- On the designated installation, the previous stack, old data and old backups were removed by request. The independent edge retains its TLS volumes. The running Go release remained unchanged. HTTP and WebSocket probes passed after cleanup. No release publication or deployment belongs to this checkpoint.
+
+- Retired the Echo dependency from both Nuxt clients. Go now counts authenticated players using expiring Redis scores and exposes aggregate presence to verified administrators. Chromium received a private event after login. The 10 admin and 7 player client tests passed.
+- Added [catalog and ownership tests](../apps/api-go/acceptance/catalog_test.go) for active visibility, search, bidirectional cursors, bootstrap cache separation, tags and wallet access. The reference returns 403 for another player's payment options and 404 for that player's balance and statement. The test for currency removal distinguishes an unused currency from one with provisioned wallets.
+- Run `./scripts/test-safe.sh`, `./scripts/test-operator.sh` and `./scripts/test-go-release.sh` for current checks. The archived reference has 457 test methods across feature, unit and migration contract files. Route counts and authorization cases do not establish equivalence to every one of these scenarios. Retain the archive for follow-up coverage review.
+
+## Historical checkpoints
 
 ## 2026-12-15 · 00 complete
 

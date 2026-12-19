@@ -1,3 +1,0 @@
-FROM alpine:3.23
-RUN apk add --no-cache python3 openssl docker-cli docker-cli-compose
-USER 65534:65534

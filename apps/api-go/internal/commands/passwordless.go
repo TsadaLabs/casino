@@ -37,7 +37,7 @@ func loginError(key, msg string) emailResult {
 	return emailResult{422, fields{"message": msg, "errors": fields{key: []string{msg}}}}
 }
 
-func (s pilot) passwordless(w http.ResponseWriter, r *http.Request) {
+func (s apiService) passwordless(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	ctx := r.Context()
 	geo, err := access.CountryDecision(s.main, r, "country_blocked_")
@@ -287,23 +287,9 @@ func (ch loginChallenge) deliver(ctx context.Context, tx pgx.Tx, resend bool) (e
 	if err != nil {
 		return emailResult{}, err
 	}
-	if runtime, ok := ctx.Value(deliveryContext{}).(*Options); ok {
-		if err = runtime.SendCode(ctx, ch.channel, ch.address, code); err != nil {
-			return emailResult{}, errLoginDelivery
-		}
-	} else {
-		if ch.channel == "email" {
-			if _, err = recordFallback(ctx, tx); err != nil {
-				return emailResult{}, errLoginDelivery
-			}
-		}
-		envelope, err := sealFixtureCode(ctx, tx, code)
-		if err != nil {
-			return emailResult{}, errLoginDelivery
-		}
-		if _, err = tx.Exec(ctx, "INSERT INTO contract_login_mail(challenge,address,envelope,channel) VALUES($1,$2,$3,$4)", ch.id, ch.address, envelope, ch.channel); err != nil {
-			return emailResult{}, errLoginDelivery
-		}
+	runtime, _ := ctx.Value(deliveryContext{}).(*Options)
+	if runtime == nil || runtime.SendCode == nil || runtime.SendCode(ctx, ch.channel, ch.address, code) != nil {
+		return emailResult{}, errLoginDelivery
 	}
 	if resend {
 		_, err = tx.Exec(ctx, `UPDATE login_challenges SET code_hash=$2,attempts=0,resends=$3,last_sent=$4,expires=$5 WHERE id=$1`, ch.id, string(hash), ch.resends, now, now+300)

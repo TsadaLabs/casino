@@ -1,0 +1,15 @@
+[Unit]
+Description=Casino Go agent
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+UMask=0077
+Environment=HOME=/root
+ExecStart=/usr/local/bin/casino-operator agent --root /srv/casino
+Restart=on-failure
+RestartSec=15s
+
+[Install]
+WantedBy=multi-user.target

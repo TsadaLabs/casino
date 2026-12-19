@@ -4,7 +4,7 @@ set +x
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:-v0.3.0-rc.1}
-[[ "$version" =~ ^v0\.3\.0-rc\.[1-9][0-9]{0,5}$ ]] || exit 2
+[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]{0,5})?$ ]] || exit 2
 # Do not inherit application configuration or provider credentials.
 for name in ${!CASINO_@} ${!TERMII_@} RULES_ENGINE_ENABLED MAIL_FROM_ADDRESS MAIL_FROM_NAME; do
   unset "$name"
@@ -27,11 +27,9 @@ CASINO_WS_SECRET="$(openssl rand -hex 32)"
 export CASINO_ADMIN_PASSWORD CASINO_WS_SECRET
 compose() {
   docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.override.yml --profile test \
-    -f infra/operator/go-candidate.yaml -f docker/go-test/release.yml -p "casino-release-$$" "$@"
+    -f apps/api-go/cmd/operator/go-candidate.yaml -f docker/go-test/release.yml -p "casino-release-$$" "$@"
 }
 trap 'compose down --timeout 3 >/dev/null 2>&1 || true' EXIT
-compose build release-check
-compose run --rm -T --no-deps release-check
 compose build casino-api casino-player casino-admin release-browser
 compose up -d --wait --no-deps release-postgres release-redis
 compose up -d --wait --wait-timeout 90 --no-build --pull never casino-player casino-admin
@@ -43,7 +41,7 @@ sql "UPDATE countries SET is_restricted=true WHERE code='CY';
   g AS (INSERT INTO games(name,slug,publisher_id,is_active,created_at,updated_at)
   SELECT 'Catalog routing fixture','routing-fixture',id,true,now(),now() FROM p RETURNING id)
   INSERT INTO category_game SELECT c.id,g.id FROM c CROSS JOIN g"
-compose run --rm -T --no-deps release-browser node browser.mjs direct Release
+compose run --rm -T --no-deps release-browser node browser.mjs
 test "$(sql "SELECT payload #>> '{}' FROM settings WHERE name='horizontal_logo_url' AND \"group\"='general'")" = /Release.png
 for service in casino-api casino-websocket casino-scheduler casino-worker casino-admin casino-player; do
   compose ps --services --status running "$service" | grep -Fxq "$service"

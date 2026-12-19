@@ -12,7 +12,7 @@ import (
 
 // Prefer the latest direct quote, otherwise invert the reverse pair.
 // Keep the provider amount and ledger amount in their respective minor units.
-func (s pilot) slotRates(ctx context.Context, w *slotWallet, code string) error {
+func (s apiService) slotRates(ctx context.Context, w *slotWallet, code string) error {
 	w.PayloadPrecision = w.Precision
 	w.Payload = code
 	if w.Code == code {

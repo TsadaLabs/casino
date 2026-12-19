@@ -30,7 +30,7 @@ func provisionWallets(ctx context.Context, tx pgx.Tx, currency int64) error {
 	return err
 }
 
-func (s pilot) selectWallet(w http.ResponseWriter, r *http.Request) {
+func (s apiService) selectWallet(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.playerAccess(w, r)
 	if !ok {
 		return

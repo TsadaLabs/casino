@@ -15,13 +15,13 @@ import (
 	"open-casino/api-go/internal/catalogsql"
 )
 
-func (s pilot) registerTags(mux *routeMux) {
+func (s apiService) registerTags(mux *routeMux) {
 	for _, path := range []string{"POST /api/admin/tags", "DELETE /api/admin/tags/{tag}", "POST /api/admin/players/{player}/tags", "DELETE /api/admin/players/{player}/tags/{tag}"} {
 		mux.HandleFunc(path, s.editTag)
 	}
 }
 
-func (s pilot) editTag(w http.ResponseWriter, r *http.Request) {
+func (s apiService) editTag(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.adminActor(w, r)
 	if !ok {
 		return

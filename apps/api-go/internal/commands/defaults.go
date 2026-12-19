@@ -24,7 +24,7 @@ var languages = defaultResource{"languages", "Language", languageKind,
 var currencies = defaultResource{"currencies", "Currency", currencyKind,
 	[]string{"code", "name", "symbol", "precision", "is_default", "is_enabled", "sort_order"}, []string{"code"}}
 
-func (s pilot) saveDefaultResource(w http.ResponseWriter, r *http.Request, resource defaultResource) {
+func (s apiService) saveDefaultResource(w http.ResponseWriter, r *http.Request, resource defaultResource) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
@@ -126,7 +126,7 @@ func (s pilot) saveDefaultResource(w http.ResponseWriter, r *http.Request, resou
 				return
 			}
 			if used {
-				send(w, 409, fields{"message": "Changing precision on an existing wallet is outside the pilot."})
+				send(w, 409, fields{"message": "Currency precision cannot change while wallets exist."})
 				return
 			}
 		}

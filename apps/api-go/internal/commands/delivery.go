@@ -6,43 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"net/http"
-	"os"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"open-casino/api-go/internal/rules"
 )
-
-// The PHP contract worker owns its queue envelope. This endpoint exists only
-// in the isolated write command and accepts a committed event ID, never a job.
-func (s pilot) processRecordedEvent(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.adminActor(w, r); !ok {
-		return
-	}
-	id, err := strconv.ParseInt(r.PathValue("event"), 10, 64)
-	if err != nil || id < 1 {
-		send(w, 404, fields{"message": "Invalid event."})
-		return
-	}
-	if os.Getenv("RULES_ENGINE_ENABLED") != "true" {
-		w.WriteHeader(204)
-		return
-	}
-	ctx := r.Context()
-	err = pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error { return deliver(ctx, tx, id) })
-	var blocked *catalogError
-	if errors.As(err, &blocked) {
-		send(w, blocked.status, blocked.body)
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
 
 type eventRule struct {
 	ID        int64
@@ -85,19 +54,34 @@ func deliver(ctx context.Context, tx pgx.Tx, id int64) error {
 		return err
 	}
 	for _, candidate := range candidates {
-		if err = executeRule(ctx, tx, id, event, candidate); err != nil {
+		// Isolate permanent business rejections from other rules. A database
+		// failure still aborts the delivery, including all earlier outcomes.
+		err = pgx.BeginFunc(ctx, tx, func(ruleTx pgx.Tx) error { return executeRule(ctx, ruleTx, id, event, candidate) })
+		if err == nil {
+			continue
+		}
+		var rejection *catalogError
+		if !errors.As(err, &rejection) || rejection.status < 400 || rejection.status >= 500 {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO rule_executions(rule_id,user_id,event_id,status,dedupe_key,error_message,created_at,updated_at)
+ VALUES ($1,$2,$3,'failed',$4,$5,now(),now()) ON CONFLICT(dedupe_key) DO NOTHING`, candidate.ID, event.UserID, id, ruleKey(candidate.ID, event.UserID, id), rejection.body["message"])
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func executeRule(ctx context.Context, tx pgx.Tx, eventID int64, event rules.Event, rule eventRule) error {
+func ruleKey(rule int64, user *int64, event int64) string {
 	actor := "null"
-	if event.UserID != nil {
-		actor = strconv.FormatInt(*event.UserID, 10)
+	if user != nil {
+		actor = strconv.FormatInt(*user, 10)
 	}
-	key := fmt.Sprintf("rule:%d:user:%s:event:%d", rule.ID, actor, eventID)
+	return fmt.Sprintf("rule:%d:user:%s:event:%d", rule, actor, event)
+}
+func executeRule(ctx context.Context, tx pgx.Tx, eventID int64, event rules.Event, rule eventRule) error {
+	key := ruleKey(rule.ID, event.UserID, eventID)
 	var skip bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM rule_executions
  WHERE rule_id=$1 AND status='matched' AND (dedupe_key=$2 OR
@@ -107,14 +91,14 @@ func executeRule(ctx context.Context, tx pgx.Tx, eventID int64, event rules.Even
 		return err
 	}
 	var node map[string]any
-	if err = decodeRuleJSON(rule.Condition, &node); err != nil {
-		return err
+	if err = decodeRuleJSON(rule.Condition, &node); err != nil || rules.Validate(node) != nil {
+		return badCommand(422, "Invalid rule condition")
 	}
 	matched, err := rules.Evaluate(node, event, func(kind string, seconds int64, path string) (*big.Rat, error) {
 		return eventHistory(ctx, tx, *event.UserID, kind, seconds, path)
 	})
 	if err != nil {
-		return &catalogError{409, fields{"message": "Unsupported rule requires Laravel."}}
+		return fmt.Errorf("evaluate rule %d: %w", rule.ID, err)
 	}
 	if !matched {
 		return nil
@@ -215,7 +199,7 @@ func applyTagOutcomes(ctx context.Context, tx pgx.Tx, rule int64, user *int64, e
 		return nil, err
 	}
 	operations := make([]fields, 0, len(outcomes))
-	applied := 0
+	applied, failed := 0, 0
 	for _, o := range outcomes {
 		op := fields{"rule_tag_outcome_id": o.ID, "tag_id": o.TagID, "operation": o.Operation, "status": "noop", "reason": "event_has_no_user"}
 		operations = append(operations, op)
@@ -224,11 +208,13 @@ func applyTagOutcomes(ctx context.Context, tx pgx.Tx, rule int64, user *int64, e
 		}
 		var active bool
 		err = tx.QueryRow(ctx, "SELECT is_active AND deleted_at IS NULL FROM tags WHERE id=$1 FOR UPDATE", o.TagID).Scan(&active)
-		if err != nil {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
 		if !active {
-			return nil, &catalogError{409, fields{"message": "Inactive tag requires Laravel."}}
+			failed++
+			op["status"], op["reason"] = "failed", "Tag not found or inactive."
+			continue
 		}
 		change, err := applyAssignment(ctx, tx, *user, o.TagID, o.Operation, rule, &execution)
 		if err != nil {
@@ -240,5 +226,5 @@ func applyTagOutcomes(ctx context.Context, tx pgx.Tx, rule int64, user *int64, e
 			op["status"] = "applied"
 		}
 	}
-	return fields{"processed": len(operations), "applied_count": applied, "noop_count": len(operations) - applied, "failed_count": 0, "operations": operations}, nil
+	return fields{"processed": len(operations), "applied_count": applied, "noop_count": len(operations) - applied - failed, "failed_count": failed, "operations": operations}, nil
 }

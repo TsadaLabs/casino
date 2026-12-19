@@ -24,8 +24,7 @@ type Actor struct {
 	Verified bool
 }
 
-// Read-only comparison of Sanctum's bearer-token path. Laravel remains the
-// owner of the authentication lifecycle, including last_used_at and events.
+// Authenticate accepts an opaque token with an optional numeric ID prefix.
 func Authenticate(db *pgxpool.Pool, r *http.Request) (Actor, error) {
 	var actor Actor
 	values := r.Header.Values("Authorization")

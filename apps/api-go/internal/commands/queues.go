@@ -7,7 +7,7 @@ import (
 )
 
 // This endpoint has no job payloads, actor identifiers or provider responses.
-func (s pilot) queueStatus(w http.ResponseWriter, r *http.Request) {
+func (s apiService) queueStatus(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

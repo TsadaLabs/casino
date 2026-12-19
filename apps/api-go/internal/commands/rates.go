@@ -60,15 +60,13 @@ func parseRates(tickers []any, currencies map[string]int64) rateBatch {
 	return batch
 }
 
-func (s pilot) syncRates(w http.ResponseWriter, r *http.Request) {
+func (s apiService) syncRates(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
 	ctx := r.Context()
-	base := "http://simulator:8090"
-	if s.runtime != nil {
-		base = s.runtime.RatesURL
-	}
+	base := s.runtime.RatesURL
+
 	result, err := SyncRates(ctx, s.main, base)
 	if err != nil {
 		fail(w, err)

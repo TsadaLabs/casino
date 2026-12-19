@@ -78,7 +78,7 @@ func (m cpayMessage) valid() bool {
 	}
 	return valid(m.Order, 191) && valid(m.Kind, 64) && valid(m.Currency, 32) && valid(m.Wallet.ID, 191) && valid(m.System, 64) && utf8.RuneCountInString(m.Network) <= 64 && m.Amount != nil
 }
-func (s pilot) cpayHook(w http.ResponseWriter, r *http.Request) {
+func (s apiService) cpayHook(w http.ResponseWriter, r *http.Request) {
 	reject := func(code int, msg string) { send(w, code, fields{"status": "error", "message": msg}) }
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
@@ -90,13 +90,9 @@ func (s pilot) cpayHook(w http.ResponseWriter, r *http.Request) {
 		reject(401, "Token is not parsed.")
 		return
 	}
-	var secret string
-	var err error
-	if s.runtime != nil {
-		err = s.main.QueryRow(r.Context(), `SELECT $1::text FROM providers WHERE slug='cpay' AND type='payment' AND is_active`, s.runtime.PaymentKey).Scan(&secret)
-	} else {
-		err = s.main.QueryRow(r.Context(), `SELECT config #>> '{cpay,private_key}' FROM providers WHERE slug='cpay' AND type='payment' AND is_active AND config #>> '{cpay,base_url}'='http://simulator:8090' AND config #>> '{cpay,public_key}'='fixture'`).Scan(&secret)
-	}
+	secret := s.runtime.PaymentKey
+	var active bool
+	err := s.main.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM providers WHERE slug='cpay' AND type='payment' AND is_active)").Scan(&active)
 	decode := base64.RawURLEncoding.Strict().DecodeString
 	header, _ := decode(parts[0])
 	claims, _ := decode(parts[1])
@@ -109,7 +105,7 @@ func (s pilot) cpayHook(w http.ResponseWriter, r *http.Request) {
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(parts[0] + "." + parts[1]))
-	if err != nil || len(secret) < 32 || !hmac.Equal(sig, mac.Sum(nil)) || json.Unmarshal(header, &head) != nil || head.Alg != "HS256" || json.Unmarshal(claims, &auth) != nil || auth.ID == "" || auth.Salt == "" {
+	if !active || err != nil || len(secret) < 32 || !hmac.Equal(sig, mac.Sum(nil)) || json.Unmarshal(header, &head) != nil || head.Alg != "HS256" || json.Unmarshal(claims, &auth) != nil || auth.ID == "" || auth.Salt == "" {
 		reject(401, "Token is not valid.")
 		return
 	}

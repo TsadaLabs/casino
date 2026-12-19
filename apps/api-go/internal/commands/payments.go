@@ -120,23 +120,21 @@ func paymentCommand(withdraw bool) financialCommand {
 		if requested != "" && !strings.EqualFold(requested, slug) {
 			return zero, validationError("meta.provider", "Provider does not match selected route.")
 		}
-		if options, _ := ctx.Value(deliveryContext{}).(*Options); !withdraw && (slug != "dummy" || options != nil) {
+		options, _ := ctx.Value(deliveryContext{}).(*Options)
+		if !withdraw && (options == nil || !options.SandboxDeposits || slug != "dummy" || options.Withdrawals || options.PaymentKey != "" || options.SlotURL != "") {
 			return zero, validationError(routeField, "This payment method does not support player-created deposit requests.")
 		}
-		if options, _ := ctx.Value(deliveryContext{}).(*Options); options != nil && withdraw {
+		if withdraw {
 			var available bool
 			if err := tx.QueryRow(ctx, `SELECT coalesce(trim(r.cpay_currency_id),'')<>'' AND c.is_enabled FROM provider_currency_routes r JOIN currencies c ON c.id=r.currency_id WHERE r.id=$1 FOR SHARE`, route).Scan(&available); err != nil {
 				return zero, err
 			}
-			if slug != "cpay" || !options.Withdrawals || len(options.PaymentKey) < 32 || !available {
+			if options == nil || slug != "cpay" || !options.Withdrawals || len(options.PaymentKey) < 32 || !available {
 				return zero, badCommand(409, "Withdrawals unavailable.")
 			}
 		}
 		if withdraw && slug == "cpay" && address == "" {
 			return zero, validationError("meta.to", "Wallet address is required for this withdrawal method.")
-		}
-		if withdraw && slug != "cpay" && slug != "dummy" {
-			return zero, badCommand(409, "Unsupported test provider.")
 		}
 		meta["provider"] = slug
 		delete(meta, "external_tx_id")

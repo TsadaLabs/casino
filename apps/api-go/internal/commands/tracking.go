@@ -17,25 +17,17 @@ import (
 var uuidPattern = regexp.MustCompile("(?i)^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
 var errVisitorMismatch = errors.New("visitor mismatch")
 
-func (s pilot) tracking(w http.ResponseWriter, r *http.Request) {
+func (s apiService) tracking(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var expected, incident string
-	// Only a digest of a synthetic token exists in this test fixture.
 	var err error
-	if s.runtime != nil {
-		if len(s.runtime.TrackingToken) < 32 {
-			send(w, 403, fields{"message": "Forbidden."})
-			return
-		}
-		expected = ticketHash(s.runtime.TrackingToken)
-		incident = ticket(32)
-	} else {
-		err = s.main.QueryRow(ctx, "SELECT digest,gen_random_uuid()::text FROM contract_tracking_guard").Scan(&expected, &incident)
-	}
-	if err != nil {
-		fail(w, err)
+	if len(s.runtime.TrackingToken) < 32 {
+		send(w, 403, fields{"message": "Forbidden."})
 		return
 	}
+	expected = ticketHash(s.runtime.TrackingToken)
+	incident = ticket(32)
+
 	token := r.Header.Get("X-Internal-Token")
 	digest := sha256.Sum256([]byte(token))
 	if token == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(hex.EncodeToString(digest[:]))) != 1 {

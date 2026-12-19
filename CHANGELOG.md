@@ -6,7 +6,9 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ### Changed
 
-- Local Docker Compose and `make dev-up` now start Go with automatic migrations, dedicated PostgreSQL databases and Redis. The stable Laravel installer uses an explicit legacy base file. Existing databases and signed releases stay unchanged.
+- Go provides the API, WebSocket service, worker, scheduler and migrations. Retired the PHP runtime, comparison harness, installer and publishing pipeline from the default branch. The [archive](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference) preserves the reference implementation.
+- Replaced the reference runner with native HTTP, ledger, rule, recovery and browser tests. Added opt-in local sandbox deposits and isolated invalid rule outcomes.
+- Added a Go operator with pinned release verification, paired backups, resumable migrations, optional dashboard scheduling and stable-only automatic updates. Existing installations are unchanged.
 
 ## 0.3.0-rc.1 - 2026-12-16
 

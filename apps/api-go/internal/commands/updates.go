@@ -1,12 +1,17 @@
 package commands
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"open-casino/api-go/internal/version"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
@@ -18,25 +23,18 @@ var (
 	stableVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
-// Compare stable, three-part versions by component, including v0.10 vs
-// v0.2. Unknown version formats cannot authorize a compatible upgrade.
 func versionCmp(a, b string) (int, bool) {
-	if !stableVersion.MatchString(a) || !stableVersion.MatchString(b) {
+	if !version.Pattern.MatchString(a) || !version.Pattern.MatchString(b) {
 		return 0, false
 	}
-	x, y := strings.Split(a[1:], "."), strings.Split(b[1:], ".")
-	for i := range x {
-		l, r := strings.TrimLeft(x[i], "0"), strings.TrimLeft(y[i], "0")
-		if len(l) != len(r) {
-			return len(l) - len(r), true
-		}
-		if l != r {
-			return strings.Compare(l, r), true
-		}
+	if version.Newer(a, b) {
+		return 1, true
+	}
+	if version.Newer(b, a) {
+		return -1, true
 	}
 	return 0, true
 }
-
 func updatePreview(current string, owner, enabled bool, state fields) fields {
 	preview := fields{"current": current, "owner": owner, "available": false, "compatible": false, "plan": nil, "release": nil, "history": []any{}}
 	for _, k := range []string{"phase", "checked_at", "error", "migrations", "scheduled_at"} {
@@ -66,16 +64,44 @@ func updatePreview(current string, owner, enabled bool, state fields) fields {
 		minimum, _ := release["minimum"].(string)
 		newer, valid := versionCmp(version, current)
 		meets, known := versionCmp(current, minimum)
-		available := valid && newer > 0
+		available := valid && stableVersion.MatchString(version) && newer > 0
 		preview["available"] = available
 		preview["compatible"] = available && known && meets >= 0 && release["verified"] == true && release["compatible"] == true
 	}
 	return preview
 }
 
-// No socket, installer, release download or signing capability exists in
-// this command. Only the test table can accept a whitelisted update intent.
-func (s pilot) updateStatus(w http.ResponseWriter, r *http.Request) {
+// The API forwards only authorized intents. No Docker or signing credentials.
+func sendIntent(cmd fields) (map[string]any, int) {
+	raw, err := json.Marshal(cmd)
+	if err != nil {
+		return nil, 400
+	}
+	conn, err := net.DialTimeout("unix", "/run/casino/update.sock", time.Second)
+	if err != nil {
+		return nil, 503
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(4 * time.Second))
+	req, _ := http.NewRequest("POST", "http://localhost/", bytes.NewReader(raw))
+	if req.Write(conn) != nil {
+		return nil, 503
+	}
+	res, err := http.ReadResponse(bufio.NewReader(conn), req)
+	if err != nil {
+		return nil, 503
+	}
+	defer res.Body.Close()
+	if res.StatusCode == 409 {
+		return nil, 409
+	}
+	var data map[string]any
+	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&data) != nil {
+		return nil, 503
+	}
+	return data, 200
+}
+func (s apiService) updateStatus(w http.ResponseWriter, r *http.Request) {
 	action := r.PathValue("action")
 	switch action {
 	case "":
@@ -97,30 +123,15 @@ func (s pilot) updateStatus(w http.ResponseWriter, r *http.Request) {
 	} else if !s.allowRequest(w, r, actor.ID, "updates-write", 5) {
 		return
 	}
-	if s.runtime != nil {
-		if !read {
-			send(w, 403, fields{"message": ""})
-			return
-		}
-		send(w, 200, fields{"data": updatePreview(s.runtime.Version, false, false, nil)})
-		return
-	}
-	var current string
-	var owner, enabled bool
-	var state map[string]any
+	current := s.runtime.Version
 	ctx := r.Context()
-	err := s.main.QueryRow(ctx, `SELECT current_version,coalesce(owner_id=$1,false),managed AND NOT demo,state FROM contract_update_agent`, actor.ID).Scan(&current, &owner, &enabled, &state)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !enabled {
-		owner = false
-		state = nil
-	}
+	id, err := strconv.ParseInt(s.runtime.UpdateOwner, 10, 64)
+	enabled := err == nil && id > 0
+	owner := enabled && actor.ID == id
+	var state map[string]any
 	command := fields{"action": action, "actor": actor.ID, "current": current}
 	if !read {
-		if !enabled || !owner && action != "check" {
+		if !owner {
 			send(w, 403, fields{"message": ""})
 			return
 		}
@@ -170,20 +181,19 @@ func (s pilot) updateStatus(w http.ResponseWriter, r *http.Request) {
 								return
 							}
 						}
-						command["at"] = at
+						if at != nil {
+							command["at"], _ = strconv.ParseInt(fmt.Sprint(at), 10, 64)
+						}
 					}
 				}
 			}
 		}
 	}
 	if enabled {
-		raw, err := json.Marshal(command)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if _, err = s.main.Exec(ctx, "INSERT INTO contract_update_commands(payload) VALUES($1::json)", string(raw)); err != nil {
-			fail(w, err)
+		var code int
+		state, code = sendIntent(command)
+		if code != 200 && !read {
+			send(w, code, fields{"message": "Update request unavailable or expired."})
 			return
 		}
 	}

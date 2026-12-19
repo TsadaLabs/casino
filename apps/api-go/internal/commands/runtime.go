@@ -10,23 +10,21 @@ import (
 )
 
 type Options struct {
-	Withdrawals                                  bool
-	GamingURL, GamingKey                         string
-	PublicAPI, PlayerOrigin, Version             string
-	OAuth                                        map[string]OAuthClient
-	PaymentURL, PaymentPublic, SlotURL, RatesURL string
-	LaunchOrigins                                map[string]bool
-	PaymentKey                                   string
-	TrackingToken, MerchantID, MerchantKey       string
-	Authorize                                    func(context.Context, access.Actor, string, string) (string, error)
-	SendCode                                     func(context.Context, string, string, []byte) error
+	SandboxDeposits, Withdrawals                  bool
+	GamingURL, GamingKey                          string
+	PublicAPI, PlayerOrigin, Version, UpdateOwner string
+	OAuth                                         map[string]OAuthClient
+	PaymentURL, PaymentPublic, SlotURL, RatesURL  string
+	LaunchOrigins                                 map[string]bool
+	PaymentKey                                    string
+	TrackingToken, MerchantID, MerchantKey        string
+	Authorize                                     func(context.Context, access.Actor, string, string) (string, error)
+	SendCode                                      func(context.Context, string, string, []byte) error
 }
 type deliveryContext struct{}
 
-// Register only standalone implementations. Contract adapters and local
-// provider simulators must never be selectable through an HTTP request.
 func Register(mux *routeMux, main, slots *pgxpool.Pool, options Options) {
-	s := pilot{main: main, slots: slots, runtime: &options}
+	s := apiService{main: main, slots: slots, runtime: &options}
 	s.registerLocal(mux)
 	mux.HandleFunc("GET /ops/jobs", s.queueStatus)
 	s.registerSyncCommands(mux)

@@ -15,7 +15,7 @@ import (
 
 var itemResource = catalogResource{"banner_placement_items", "BannerPlacementItem", []string{"sort_order", "is_active"}}
 
-func (s pilot) placementItem(w http.ResponseWriter, r *http.Request) {
+func (s apiService) placementItem(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

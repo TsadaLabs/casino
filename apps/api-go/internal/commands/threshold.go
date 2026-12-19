@@ -35,7 +35,7 @@ func thresholdMinor(raw string, precision int) (int64, error) {
 	return minor, nil
 }
 
-func (s pilot) editThreshold(w http.ResponseWriter, r *http.Request) {
+func (s apiService) editThreshold(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

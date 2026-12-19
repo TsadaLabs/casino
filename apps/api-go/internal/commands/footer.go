@@ -124,7 +124,7 @@ func footerInput(in fields, link, create bool) (fields, error) {
 	return patch, nil
 }
 
-func (s pilot) registerFooter(mux *routeMux) {
+func (s apiService) registerFooter(mux *routeMux) {
 	const base = "/api/admin/settings/footer/"
 	for _, endpoint := range []struct{ method, path string }{
 		{"POST", "sections"}, {"PUT", "sections/{section}"}, {"DELETE", "sections/{section}"}, {"POST", "sections/reorder"},
@@ -134,7 +134,7 @@ func (s pilot) registerFooter(mux *routeMux) {
 	}
 }
 
-func (s pilot) editFooter(w http.ResponseWriter, r *http.Request) {
+func (s apiService) editFooter(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

@@ -1,0 +1,14 @@
+{
+  "compose": {
+    "go-candidate.yaml": "c468dfd91c21f1212e858c6a51177f769814df99191e85987439d0d6bade0940"
+  },
+  "format": "casino-go-rc-1",
+  "images": {
+    "admin": "ghcr.io/tsadalabs/tsada-go-admin@sha256:d5688590d4ec5a60f8239699de8304c80c5c845d47e7b93928efd7ac0ef52e7a",
+    "api": "ghcr.io/tsadalabs/tsada-go-api@sha256:6a8dc18cf2c64e0a7a32fdc180694538811579d990c14cf927ede50f7a2380c4",
+    "frontend": "ghcr.io/tsadalabs/tsada-go-frontend@sha256:b7ee2ff11d2bf6795640917a1f44d5b73cd6325ca99ef4055069b765e80745d2"
+  },
+  "installation": "fresh-only",
+  "revision": "41289e933235d074f69682b4b39f4952294d0237",
+  "version": "v0.3.0-rc.1"
+}

@@ -268,9 +268,11 @@ func Run(ctx context.Context, mode string) error {
 		options := a.feeds
 		options.PublicAPI, options.PlayerOrigin, options.OAuth = public, player, oauth
 		options.Version = os.Getenv("CASINO_VERSION")
+		options.UpdateOwner = os.Getenv("CASINO_UPDATE_OWNER")
 		options.LaunchOrigins, options.RatesURL = destinations, a.rates
 		options.PaymentURL, options.PaymentPublic, options.PaymentKey = paymentBase, paymentPublic, paymentKey
 		options.Withdrawals = a.submit != nil
+		options.SandboxDeposits = os.Getenv("CASINO_SANDBOX_DEPOSITS") == "enabled" && !options.Withdrawals && paymentBase == "" && options.SlotURL == ""
 		options.TrackingToken = os.Getenv("CASINO_TRACKING_TOKEN")
 		options.Authorize, options.SendCode = a.authorize, sendCode
 		commands.Register(mux, a.main, a.slots, options)

@@ -22,9 +22,6 @@ type result struct {
 	code, message, redirect string
 }
 
-func simulatorHeaders(form url.Values, key string) map[string]string {
-	return slotHeaders(form, key, "fixture")
-}
 func slotHeaders(form url.Values, key, merchant string) map[string]string {
 	var nonce [16]byte
 	rand.Read(nonce[:])
@@ -32,14 +29,13 @@ func slotHeaders(form url.Values, key, merchant string) map[string]string {
 	for k, v := range headers {
 		form.Set(k, v)
 	}
-	// The demo simulator checks the same form signature as the PHP client.
 	mac := hmac.New(sha1.New, []byte(key))
 	mac.Write([]byte(strings.ReplaceAll(form.Encode(), "~", "%7E")))
 	headers["X-Sign"] = hex.EncodeToString(mac.Sum(nil))
 	return headers
 }
 
-func (s pilot) launchProvider(ctx context.Context, uuid string, id int64, in launchRequest, key string) result {
+func (s apiService) launchProvider(ctx context.Context, uuid string, id int64, in launchRequest, key string) result {
 	form := url.Values{
 		"session_id": {strconv.FormatInt(id, 10)}, "game_uuid": {uuid},
 		"device": {in.Device}, "language": {in.Language}, "return_url": {in.ReturnURL},
@@ -59,10 +55,7 @@ func (s pilot) launchProvider(ctx context.Context, uuid string, id int64, in lau
 		}
 	}
 	payload := form.Encode()
-	base, merchant := "http://simulator:8090", "fixture"
-	if s.runtime != nil {
-		base, merchant = s.runtime.SlotURL, s.runtime.MerchantID
-	}
+	base, merchant := s.runtime.SlotURL, s.runtime.MerchantID
 	headers := slotHeaders(form, key, merchant)
 	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	failed := result{status: 502, code: "provider_launch_failed", message: "Unable to initialize game session with provider."}
@@ -92,11 +85,9 @@ func (s pilot) launchProvider(ctx context.Context, uuid string, id int64, in lau
 		}
 		err = json.NewDecoder(io.LimitReader(res.Body, 8192)).Decode(&body)
 		res.Body.Close()
-		valid := body.URL == "https://launch.example.test/"+in.SessionType
-		if s.runtime != nil {
-			u, e := url.Parse(body.URL)
-			valid = e == nil && u.Scheme == "https" && u.User == nil && s.runtime.LaunchOrigins["https://"+u.Host]
-		}
+		u, e := url.Parse(body.URL)
+		valid := e == nil && u.Scheme == "https" && u.User == nil && s.runtime.LaunchOrigins["https://"+u.Host]
+
 		if res.StatusCode == 200 && err == nil && valid {
 			return result{status: 201, redirect: body.URL}
 		}
@@ -112,9 +103,7 @@ func (s pilot) launchProvider(ctx context.Context, uuid string, id int64, in lau
 	return failed
 }
 
-// Capture delivery intents in the test fixture rather than publishing jobs to
-// a Laravel worker or emitting a real broadcast.
-func (s pilot) finish(ctx context.Context, id int64, in launchRequest, out result) (string, error) {
+func (s apiService) finish(ctx context.Context, id int64, in launchRequest, out result) (string, error) {
 	var incident string
 	err := pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error {
 		status := "success"

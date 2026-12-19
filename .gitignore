@@ -12,10 +12,10 @@ node_modules/
 .output/
 .nuxt/
 
-# PHP/Laravel
-vendor/
-storage/*.key
-bootstrap/cache/*.php
+# Host operator and private settings
+apps/api-go/.build/
+operator.env
+apps/api/
 
 # Logs
 *.log

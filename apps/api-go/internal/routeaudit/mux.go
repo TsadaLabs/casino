@@ -11,7 +11,8 @@ import (
 
 type Mux struct {
 	http.ServeMux
-	target string
+	target   string
+	Patterns []string
 }
 
 func List(target string) *Mux { return &Mux{target: target} }
@@ -25,6 +26,7 @@ func New(target string) *Mux {
 func (m *Mux) Listing() bool { return m.target != "" }
 func (m *Mux) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
 	m.ServeMux.HandleFunc(pattern, handler)
+	m.Patterns = append(m.Patterns, pattern)
 	if m.Listing() && strings.Contains(pattern, " /api/") {
 		fmt.Println(m.target, pattern)
 	}

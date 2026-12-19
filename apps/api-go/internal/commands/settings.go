@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s pilot) editSettings(w http.ResponseWriter, r *http.Request) {
+func (s apiService) editSettings(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.adminActor(w, r)
 	if !ok {
 		return
@@ -121,7 +121,7 @@ func (s pilot) editSettings(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if len(before) != len(keys) {
-			return errors.New("incomplete settings fixture")
+			return errors.New("incomplete settings")
 		}
 		if len(patch) == 0 {
 			return nil

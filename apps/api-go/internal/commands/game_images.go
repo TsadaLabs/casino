@@ -52,7 +52,7 @@ func setImageURL(ctx context.Context, tx pgx.Tx, game int64, url string) error {
 	return markPrimary(ctx, tx, game, image)
 }
 
-func (s pilot) disableGames(w http.ResponseWriter, r *http.Request) {
+func (s apiService) disableGames(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

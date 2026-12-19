@@ -1,8 +1,8 @@
-name: Publish standalone Go candidate
+name: Publish signed Go release
 
 on:
   push:
-    tags: ['v0.3.0-rc.*']
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -27,11 +27,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require a new candidate and dated release notes
+      - name: Require a new Go version and dated release notes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v0\.3\.0-rc\.[1-9][0-9]{0,5}$ ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]{0,5})?$ ]]
           grep -Fq "## ${GITHUB_REF_NAME#v} - " CHANGELOG.md
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release already exists" >&2
@@ -44,20 +44,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push only tested candidate tags and record their immutable digests
+      - name: Push tested Go images and record their immutable digests
         run: |
           mkdir digests
-          echo "Go candidate $GITHUB_REF_NAME from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Go release $GITHUB_REF_NAME from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           for service in api admin frontend; do
             local_image="tsada-go-$service:$GITHUB_REF_NAME"
             repo="ghcr.io/tsadalabs/tsada-go-$service"
             docker tag "$local_image" "$repo:$GITHUB_REF_NAME"
-            docker push "$repo:$GITHUB_REF_NAME"
+            for wait in 5 15 30; do
+              docker push "$repo:$GITHUB_REF_NAME" && break
+              if [[ "$wait" = 30 ]]; then exit 1; fi
+              sleep "$wait"
+            done
             docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$GITHUB_REF_NAME" \
               | awk -F@ -v repo="$repo" '$1 == repo {print $2}' > "digests/$service"
             echo "$service $(cat "digests/$service")" >> "$GITHUB_STEP_SUMMARY"
           done
-          python3 infra/operator/go_release.py create "$GITHUB_REF_NAME" "$GITHUB_SHA" digests bundle
+          ./casino create "$GITHUB_REF_NAME" "$GITHUB_SHA" digests bundle
       - uses: actions/upload-artifact@v4
         with:
           name: go-candidate
@@ -83,16 +87,20 @@ jobs:
         run: |
           set +x
           test -n "$SIGNING_KEY"
-          cmp infra/operator/go-candidate.yaml bundle/go-candidate.yaml
+          cmp apps/api-go/cmd/operator/go-candidate.yaml bundle/go-candidate.yaml
           openssl dgst -sha256 -sign <(printf '%s\n' "$SIGNING_KEY") \
             -out bundle/go-release.json.sig bundle/go-release.json
           unset SIGNING_KEY
-          python3 infra/operator/go_release.py verify "$GITHUB_REF_NAME" bundle
-      - name: Release only to the prerelease channel
+          ./casino verify --version "$GITHUB_REF_NAME" --bundle bundle
+      - name: Publish to the matching channel
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --prerelease --latest=false \
-            --title "Go $GITHUB_REF_NAME" --notes-file bundle/release-notes.md \
+          awk -v tag="${GITHUB_REF_NAME#v}" '/^## / { if (p) exit; p=($2==tag); next } p' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          channel=(--latest)
+          if [[ "$GITHUB_REF_NAME" = *-rc.* ]]; then channel=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${channel[@]}" \
+            --title "Go $GITHUB_REF_NAME" --notes-file notes.md \
             bundle/go-release.json bundle/go-release.json.sig bundle/go-candidate.yaml
-          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false
+          gh release edit "$GITHUB_REF_NAME" --draft=false "${channel[@]}"

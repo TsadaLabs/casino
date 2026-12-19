@@ -10,7 +10,6 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "laravel-echo": "^2.2.4",
     "nuxt": "^4.3.1",
     "pusher-js": "^8.4.0",
     "vue": "^3.5.28",

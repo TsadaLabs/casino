@@ -1,57 +1,41 @@
-# Standalone Go backend
+# Go runtime and signed installations
 
-Updated 2026-12-16. The [transition plan](go-transition-plan.md) records the decisions. The [migration journal](go-migration-log.md) records runs and open work. Laravel still owns live traffic. The Go installation is an isolated candidate.
+Use Linux with Docker Compose v2 and a trusted source checkout. The `./casino` launcher builds the host operator with the Compose Go toolchain. The API image never sees Docker credentials. Check the [embedded public key](../apps/api-go/cmd/operator/release-public.pem) against a trusted publisher copy before installation. Only the publisher needs the private signing key.
 
-## Verify the Go release candidate
+## Prepare a fresh host
 
-The [candidate workflow](../.github/workflows/publish-go-candidate.yml) publishes only Go prereleases. The Linux AMD64 API, player and admin images have separate package names and version tags. The stable updater ignores this channel. The existing `casino setup` command installs Laravel. Do not point a Go candidate at existing data or use production accounts, provider credentials or real funds.
-
-Use a trusted copy of the verifier and the publisher public key in `infra/operator`. Keep the key independent of the downloaded bundle. In an empty directory for assets, obtain the three files from the same GitHub prerelease. Verify the expected version from the repository root before using the Compose definition.
-
-```bash
-set -e
-gh release download v0.3.0-rc.1 --repo TsadaLabs/casino --dir bundle \
-  --pattern go-release.json --pattern go-release.json.sig --pattern go-candidate.yaml
-python3 infra/operator/go_release.py verify v0.3.0-rc.1 bundle > bundle/images.env
-```
-
-The verifier checks the signature, version, image repositories, digest format and Compose checksum. Its output contains only the version and three digest-pinned image references. Stop on any error. Supply the separate environment described below through the operator environment. Do not override the image references or version. Run the signed template in a dedicated Compose project on isolated infrastructure. The template exposes no host ports. Supply an ingress on its network for the clients, API and WebSocket endpoint.
+1. Provision two empty PostgreSQL 17 databases on one cluster, an owner with schema privileges, distinct read and write login roles and a dedicated Redis instance. These services must be reachable from the Compose network. Use a dedicated host or reserve Compose project `casino-go` on this daemon.
+2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep provider credentials on the operator host.
+3. Choose a unique WebSocket secret and a bootstrap password of 12–72 bytes. Set actual HTTPS player and API URLs, exact browser origins and a WebSocket hostname. Keep external traffic closed until health and login checks succeed.
+4. Verify the signed manifest and configuration, then install. The example uses the first published Go candidate for evaluation. It does not import any previous data.
 
 ```bash
-unset CASINO_IMAGE CASINO_ADMIN_IMAGE CASINO_FRONTEND_IMAGE CASINO_VERSION
-docker compose -p casino-go-rc --env-file bundle/images.env -f bundle/go-candidate.yaml pull
-docker compose -p casino-go-rc --env-file bundle/images.env -f bundle/go-candidate.yaml up -d --wait
+./casino plan --version v0.3.0-rc.1
+./casino setup --version v0.3.0-rc.1
+./casino status
 ```
 
-To stop evaluation, use the same project and template with `down`. PostgreSQL and Redis are external and remain intact. Do not attach this data to a Laravel instance.
+All commands accept `--root DIR`. To verify offline metadata, provide `--bundle DIR` containing `go-release.json`, `go-release.json.sig` and `go-candidate.yaml` alongside the exact `--version`. Installation pulls the three signed image digests from GHCR. The operator requires the exact embedded template. Changing that template or verification key requires a reviewed operator upgrade.
+
+The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
+
+## Upgrade and recover
+
+- `./casino check` compares the latest stable GitHub release. `./casino update --version TAG` requires a newer signed Go bundle and a compatible minimum version. The original fresh-only bundle cannot be used as an upgrade. Installations created outside this operator have no verified state and require manual handling.
+- Updates stop services for a maintenance window, check for processing withdrawals, take paired PostgreSQL custom dumps and inspect both archives before migrating. Backups remain in the private `backups/` directory. Copy them to protected off-host storage and manage retention. `./casino backup` also stops and restarts the services.
+- A failure before migrations attempts to restart the previous services. After a migration starts, inspect the databases, the pending version and service health. Use `./casino resume` to retry the same verified release. Do not start a previous image against a partially migrated schema. Interrupted work and provider settlements require review.
+- A successful setup builds `apps/api-go/.build/casino`. Install that binary as `/usr/local/bin/casino-operator` for systemd. The [unit templates](../infra/operator) use the default root. Choose either the stable-only `casino-auto-update.timer` with its service or the dashboard `casino-agent.service`. Both are opt-in. The timer checks daily. The dashboard agent holds the deployment lock, so stop it when idle before manual CLI operations.
+- For dashboard updates set `CASINO_UPDATE_OWNER` to a verified administrator ID in operator settings before starting the API and agent. The API checks ownership and requires the password for installation and cancellation. The agent accepts only predefined actions through a local Unix socket. A schedule is bound to the signed release, current version and owner. RC1 predates this integration. The Go operator can install RC1, but its original dashboard cannot manage updates.
 
 ## Reproduce the checks
 
-Run these commands from the repository root. Docker Compose, OpenSSL and the project test dependencies are required. Run one PHP suite at a time.
-
-```sh
-./scripts/test-go-release.sh v0.3.0-rc.1
-./scripts/test-go-runtime.sh
-./scripts/test-go-runtime.sh --switch
-./scripts/test-safe.sh --target=inventory | diff -u docs/go-route-inventory.md -
-./scripts/test-safe.sh --target=writes
-./scripts/test-safe.sh --target=both
-./scripts/test-safe.sh --target=routing
-./scripts/test-safe.sh --target=recovery
+```bash
 ./scripts/test-safe.sh
+./scripts/test-operator.sh
+./scripts/test-go-release.sh
 ```
 
-The release check builds and boots the exact three image targets on a private network with a fresh PostgreSQL pair and Redis. It verifies the operator service dependencies and uses Chromium to test both clients. It tests the release verifier with an ephemeral key and rejects tampering.
-
-The standalone command builds the [runtime image](../apps/api-go/Dockerfile) and a separate test image. It starts two disposable PostgreSQL databases, an occupied sentinel database and Redis on a private network. It uses no PHP process, no host ports, no persistent application data and no operator credentials. Expected negative probes produce startup errors for the occupied database, incomplete installation and missing read configuration. A separate pair reproduces the state between database commits. The retry must preserve the original Slotegrator migration times and checksums, create one administrator and finish in open mode. Recovery starts the API against both restored copies with a separate empty Redis, checks maintenance before reopening, and verifies a fresh administrator login. The harness stops and removes its own Compose project on exit. Test signing material and administrator credentials are generated in memory for that run.
-
-The switch command also starts a guarded Laravel reference with its own PostgreSQL pair. The [nginx switch](../docker/go-test/proxy.conf) sends the entire request to one upstream and disables retries. The same Nuxt player and admin builds exercise Laravel, then Go, then Laravel. Each leg starts a new browser session. The test checks SSR, a blocked country, browser CORS, administrator login and independent logo changes. It never routes a write to both databases.
-
-The PHP comparison uses shared Go modules through two test commands. It exercises more fixtures than the standalone rehearsal. The [inventory check](../apps/api/tests/Contracts/route-inventory.php) also reads the actual standalone registrations from `casino api -list-routes`. All 222 Laravel method and path pairs match by normalized parameter name. A registration alone proves neither external provider compatibility nor release readiness.
-
 ## Processes and configuration
-
-The [candidate Compose definition](../infra/operator/go-candidate.yaml) describes a separate installation with operator-supplied image references, two PostgreSQL databases on one cluster, dedicated Redis and an external ingress. It exposes no host ports. Supply independently verified images and inject configuration at runtime. The current publisher and managed updater still target Laravel. The candidate Compose file does not verify signatures.
 
 | Process | Responsibilities | Required inputs |
 | --- | --- | --- |
@@ -71,7 +55,7 @@ Use `CASINO_REDIS_URL` for a dedicated Redis instance. `CASINO_ORIGINS` lists ex
 - Email uses authenticated implicit TLS SMTP or the optional Resend key. SMS uses the configured Termii origin, key, sender and channel. The login tests capture synthetic codes in memory. PostgreSQL stores hashed challenges and transactional counters. Redis supplies the shared admin throttle and short-lived subscription grants. No Laravel sessions or pending challenges are imported.
 - `CASINO_SLOT_URL`, merchant ID, merchant key and `CASINO_LAUNCH_ORIGINS` control Slotegrator. The GamingDBX URL and key enable catalog access. The rates endpoint must provide the ticker price API. Credentials and destinations come from process configuration. Feed workers commit a page and the next work item together. The catalog linker only accepts unique publisher and title matches.
 - The standalone image store persists authenticated upload tickets and bounded objects in PostgreSQL. The admin receives an upload URL and a one-time header. The object stays private until completion verifies ownership, size and MIME. Route `/storage/` to the API. External R2 storage and its cleanup policy remain open.
-- Cpay requires an explicit HTTPS endpoint and keys. Outbound withdrawals additionally require `CASINO_CPAY_WITHDRAWALS=enabled` in both API and worker. Keep this disabled until the integration is verified. The API does not credit player-created dummy deposits. The managed updater reports disabled and rejects install actions.
+- Cpay requires an explicit HTTPS endpoint and keys. Outbound withdrawals additionally require `CASINO_CPAY_WITHDRAWALS=enabled` in both API and worker. Keep this disabled until the integration is verified. Local development supports isolated synthetic deposits through an active dummy route when `CASINO_SANDBOX_DEPOSITS=enabled`. The signed deployment excludes this option. Never connect that development database to real providers.
 
 ## Failure and recovery
 
@@ -82,6 +66,6 @@ Use `CASINO_REDIS_URL` for a dedicated Redis instance. `CASINO_ORIGINS` lists ex
 5. The withdrawal worker commits its claim before submitting. Exhausting the two configured HTTP attempts without a reply, or rejection by the provider, produces one failed withdrawal and one ledger refund. The webhook and worker lock the same records and use the same refund key. An interrupted worker after claim requires review. Do not resubmit it blindly. A late conflicting confirmation is retained for audit. There is no automatic compensating debit or payout polling.
 6. For recovery, stop new operations, drain work and stop writers before capturing both databases. Restore the pair to new isolated databases, keep ingress closed, use fresh Redis and revoke copied tokens, OAuth tickets and pending OTPs. Verify wallet totals, ledger links, job states, provider receipts, bets and XP. Reconcile unresolved external operations before reopening. The rehearsal demonstrates these checks on synthetic data. Never reconnect a restored Go instance to an unrelated Laravel database.
 
-## Release blockers
+## Verification boundaries
 
-The test harness proves a local image build and an isolated restore. The candidate channel supports manual verification and fresh installations. Automated operator installation and managed upgrades remain open. Real provider sandboxes, delivery receipts, full catalog projection and media parity, all private event types, regulatory controls and complete financial reconciliation still require acceptance. See the [journal](go-migration-log.md) for the next checks. Load comparisons and historical conversion remain outside the agreed scope.
+Local checks use synthetic transactions and disposable infrastructure. Live provider acceptance, operational compliance, off-host backups and an end-to-end update between two published signed Go releases require separate verification. The [journal](go-migration-log.md) records tested scenarios. Load comparison and historical imports are excluded.

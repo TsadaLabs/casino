@@ -16,19 +16,7 @@ import (
 
 type financialCommand func(context.Context, pgx.Tx, int64, int64, fields) (emailResult, error)
 
-func (s pilot) registerFinancial(mux *routeMux) {
-	mux.HandleFunc("POST /api/hooks/slotegrator", s.slotHook)
-	mux.HandleFunc("POST /api/hooks/cpay", s.cpayHook)
-	mux.HandleFunc("POST /api/player/wallets/{id}/deposit-address", s.financial(false, depositAddress))
-	mux.HandleFunc("POST /api/player/deposit-requests", s.financial(false, paymentCommand(false)))
-	mux.HandleFunc("POST /api/player/withdrawal-requests", s.financial(false, paymentCommand(true)))
-	mux.HandleFunc("POST /api/admin/withdrawal-requests/{id}/approve", s.financial(true, reviewWithdrawal(true)))
-	mux.HandleFunc("POST /api/admin/withdrawal-requests/{id}/reject", s.financial(true, reviewWithdrawal(false)))
-	mux.HandleFunc("POST /api/admin/players/{id}/bonuses", s.financial(true, issueBonus))
-	mux.HandleFunc("POST /api/player/bonuses/{id}/cancel", s.financial(false, cancelBonus))
-}
-
-func (s pilot) financial(admin bool, run financialCommand) http.HandlerFunc {
+func (s apiService) financial(admin bool, run financialCommand) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		guard := s.playerAccess
@@ -60,9 +48,8 @@ func (s pilot) financial(admin bool, run financialCommand) http.HandlerFunc {
 		err := pgx.BeginFunc(r.Context(), s.main, func(tx pgx.Tx) error {
 			var err error
 			ctx := r.Context()
-			if s.runtime != nil {
-				ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
-			}
+			ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
+
 			out, err = run(ctx, tx, actor.ID, id, input)
 			return err
 		})

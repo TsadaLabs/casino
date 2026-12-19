@@ -26,7 +26,7 @@ type projectionSource struct {
 
 // This adapter accepts only an existing synthetic provider record. The
 // projection never posts money or executes an external game request.
-func (s pilot) projectBet(w http.ResponseWriter, r *http.Request) {
+func (s apiService) projectBet(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

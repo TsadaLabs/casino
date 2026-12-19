@@ -1,4 +1,4 @@
-// Package rules implements the unified Laravel condition schema used in the pilot.
+// Package rules validates condition trees used by event delivery.
 package rules
 
 import (
@@ -135,11 +135,16 @@ func validateNode(node map[string]any, path string, depth int) error {
 	if !ok {
 		return fmt.Errorf("%s.period must be an object", path)
 	}
-	if n, ok := number(period["value"]); !ok || n.Cmp(big.NewRat(1, 1)) < 0 {
+	n, ok := number(period["value"])
+	if !ok || !n.IsInt() || !n.Num().IsInt64() || n.Sign() <= 0 {
 		return fmt.Errorf("%s.period.value must be integer >= 1", path)
 	}
 	switch period["unit"] {
 	case "seconds", "hours", "days":
+		unit := map[string]int64{"seconds": 1, "hours": 3600, "days": 86400}[period["unit"].(string)]
+		if n.Num().Int64() > 200000000000/unit {
+			return fmt.Errorf("%s.period.value exceeds timestamp range", path)
+		}
 		return nil
 	default:
 		return fmt.Errorf("%s.period.unit must be one of: seconds, hours, days", path)

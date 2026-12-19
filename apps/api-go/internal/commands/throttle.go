@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-func (s pilot) allowRequest(w http.ResponseWriter, r *http.Request, user int64, bucket string, maximum int) bool {
+func (s apiService) allowRequest(w http.ResponseWriter, r *http.Request, user int64, bucket string, maximum int) bool {
 	var hits, seconds int
 	err := s.main.QueryRow(r.Context(), `INSERT INTO api_rate_limits AS m(user_id,bucket,hits,expires)
  VALUES ($1,$2,1,now()+interval '60 seconds') ON CONFLICT (bucket,user_id) DO UPDATE SET

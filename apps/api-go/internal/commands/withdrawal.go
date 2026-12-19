@@ -44,7 +44,7 @@ func reviewWithdrawal(approve bool) financialCommand {
 		info := fields{"withdrawal_request_id": id, "payment_id": payment, "transaction_id": transaction}
 		var message, event string
 		if approve {
-			if options, _ := ctx.Value(deliveryContext{}).(*Options); options != nil && (slug != "cpay" || !options.Withdrawals || len(options.PaymentKey) < 32) {
+			if options, _ := ctx.Value(deliveryContext{}).(*Options); options == nil || (slug != "cpay" || !options.Withdrawals || len(options.PaymentKey) < 32) {
 				return zero, badCommand(409, "Withdrawals unavailable.")
 			}
 			if status != "pending_approval" || current != "pending" {

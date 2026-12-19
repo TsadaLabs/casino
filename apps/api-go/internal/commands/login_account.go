@@ -113,7 +113,7 @@ func (ch loginChallenge) register(ctx context.Context, tx pgx.Tx, column string)
 		}
 		return id, nil
 	}
-	return 0, errors.New("unable to allocate fixture username")
+	return 0, errors.New("unable to allocate username")
 }
 
 func playerName() (string, error) {

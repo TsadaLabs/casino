@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s pilot) media(w http.ResponseWriter, r *http.Request) {
+func (s apiService) media(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.adminActor(w, r)
 	if !ok {
 		return
@@ -36,7 +36,7 @@ func (s pilot) media(w http.ResponseWriter, r *http.Request) {
 
 var uploadExt = map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
-func (s pilot) signUpload(w http.ResponseWriter, r *http.Request, user int64, input fields) {
+func (s apiService) signUpload(w http.ResponseWriter, r *http.Request, user int64, input fields) {
 	var v fieldErrors
 	scope, _ := input["scope"].(string)
 	mime, _ := input["mime_type"].(string)
@@ -76,7 +76,7 @@ func (s pilot) signUpload(w http.ResponseWriter, r *http.Request, user int64, in
 	rand.Read(random[:])
 	token := hex.EncodeToString(random[:])
 	var path string
-	if s.runtime != nil && s.runtime.PublicAPI == "" {
+	if s.runtime.PublicAPI == "" {
 		send(w, 503, fields{"message": "Image uploads unavailable."})
 		return
 	}
@@ -87,17 +87,13 @@ func (s pilot) signUpload(w http.ResponseWriter, r *http.Request, user int64, in
 		fail(w, err)
 		return
 	}
-	if s.runtime != nil {
-		addr := s.runtime.PublicAPI + "/storage/" + path
-		send(w, 200, fields{"data": fields{"path": path, "upload_url": addr, "public_url": addr, "headers": fields{"Content-Type": mime, "X-Upload-Token": token}, "upload_token": token, "expires_at": expires.Format(time.RFC3339)}})
-		return
-	}
-	send(w, 200, fields{"data": fields{"path": path, "upload_url": "https://upload.example.test/" + path + "?expiration=" + strconv.FormatInt(expires.Unix(), 10),
-		"headers":    fields{"Content-Type": mime, "Cache-Control": "public, max-age=31536000, immutable"},
-		"public_url": "https://assets.example.test/" + path, "upload_token": token, "expires_at": expires.Format("2006-01-02T15:04:05-07:00")}})
+	addr := s.runtime.PublicAPI + "/storage/" + path
+	send(w, 200, fields{"data": fields{"path": path, "upload_url": addr, "public_url": addr, "headers": fields{"Content-Type": mime, "X-Upload-Token": token}, "upload_token": token, "expires_at": expires.Format(time.RFC3339)}})
+	return
+
 }
 
-func (s pilot) completeUpload(w http.ResponseWriter, r *http.Request, user int64, input fields) {
+func (s apiService) completeUpload(w http.ResponseWriter, r *http.Request, user int64, input fields) {
 	token, ok := input["upload_token"].(string)
 	token = strings.TrimSpace(token)
 	reject := func(message string) { invalid(w, "upload_token", message) }
@@ -133,13 +129,12 @@ func (s pilot) completeUpload(w http.ResponseWriter, r *http.Request, user int64
 	// A failed size or MIME check commits deletion of only the bad object.
 	var problem string
 	err = pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error {
-		if s.runtime != nil {
-			var ok bool
-			if err := tx.QueryRow(ctx, `SELECT expires>=extract(epoch from now())::bigint FROM media_uploads WHERE digest=$1 AND user_id=$2 FOR UPDATE`, ticketDigest(token), user).Scan(&ok); err != nil || !ok {
-				problem = "The image upload token is invalid."
-				return nil
-			}
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT expires>=extract(epoch from now())::bigint FROM media_uploads WHERE digest=$1 AND user_id=$2 FOR UPDATE`, ticketDigest(token), user).Scan(&ok); err != nil || !ok {
+			problem = "The image upload token is invalid."
+			return nil
 		}
+
 		var actual int64
 		var prefix []byte
 		err := tx.QueryRow(ctx, `SELECT octet_length(decode(content,'base64')),substring(decode(content,'base64') FROM 1 FOR 512)
@@ -155,11 +150,9 @@ func (s pilot) completeUpload(w http.ResponseWriter, r *http.Request, user int64
 		case http.DetectContentType(prefix) != mime:
 			problem = "The uploaded file type does not match the signed request."
 		default:
-			if s.runtime != nil {
-				_, err = tx.Exec(ctx, "UPDATE media_uploads SET completed_at=coalesce(completed_at,now()) WHERE path=$1", path)
-				return err
-			}
-			return nil
+			_, err = tx.Exec(ctx, "UPDATE media_uploads SET completed_at=coalesce(completed_at,now()) WHERE path=$1", path)
+			return err
+
 		}
 		_, err = tx.Exec(ctx, "DELETE FROM media_objects WHERE path=$1", path)
 		return err
@@ -172,14 +165,12 @@ func (s pilot) completeUpload(w http.ResponseWriter, r *http.Request, user int64
 		reject(problem)
 		return
 	}
-	base := "https://assets.example.test/"
-	if s.runtime != nil {
-		base = s.runtime.PublicAPI + "/storage/"
-	}
+	base := s.runtime.PublicAPI + "/storage/"
+
 	send(w, 200, fields{"message": "Image upload completed.", "data": fields{"path": path, "url": base + path, "mime_type": mime, "size": size}})
 }
 
-func (s pilot) uploadObject(w http.ResponseWriter, r *http.Request) {
+func (s apiService) uploadObject(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	token := r.Header.Get("X-Upload-Token")
 	if len(token) != 64 {
@@ -213,7 +204,7 @@ func (s pilot) uploadObject(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(200)
 }
-func (s pilot) publicObject(w http.ResponseWriter, r *http.Request) {
+func (s apiService) publicObject(w http.ResponseWriter, r *http.Request) {
 	var b []byte
 	var mime string
 	err := s.main.QueryRow(r.Context(), `SELECT decode(content,'base64'),mime FROM media_objects JOIN media_uploads USING(path) WHERE path=$1 AND completed_at IS NOT NULL`, r.PathValue("path")).Scan(&b, &mime)

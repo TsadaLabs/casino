@@ -3,7 +3,6 @@ package commands
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
-	"golang.org/x/crypto/nacl/box"
 )
 
 // Test-only, purpose-bound challenges for existing accounts. The caller locks
@@ -35,7 +33,7 @@ func emailFailure(status int, key, code, message string) emailResult {
 	return emailResult{status, fields{"message": message, "error_code": code, "errors": fields{key: []string{message}}}}
 }
 
-func (s pilot) playerEmail(w http.ResponseWriter, r *http.Request) {
+func (s apiService) playerEmail(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.playerAccess(w, r)
 	if !ok {
 		return
@@ -143,22 +141,9 @@ func (ch emailChallenge) issue(ctx context.Context, tx pgx.Tx, now int64) (email
 	if err != nil {
 		return emailResult{}, err
 	}
-	if runtime, ok := ctx.Value(deliveryContext{}).(*Options); ok {
-		if err = runtime.SendCode(ctx, "email", ch.address, code); err != nil {
-			return emailResult{}, errLoginDelivery
-		}
-	} else {
-		// The contract profile uses Laravel's array mailer and has no active mail provider.
-		incident, err := recordFallback(ctx, tx)
-		if err != nil {
-			return emailResult{}, err
-		}
-		if err = sealFixtureMail(ctx, tx, ch.user, code); err != nil {
-			return emailResult{}, err
-		}
-		if err = recordMail(ctx, tx, ch.purpose+"_registration_otp_sent", incident, ch.user); err != nil {
-			return emailResult{}, err
-		}
+	runtime, _ := ctx.Value(deliveryContext{}).(*Options)
+	if runtime == nil || runtime.SendCode == nil || runtime.SendCode(ctx, "email", ch.address, code) != nil {
+		return emailResult{}, errLoginDelivery
 	}
 	if ch.purpose == "admin" {
 		return ch.adminSent(ctx, tx)
@@ -178,45 +163,6 @@ func newOTPCode() ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	return code, hash, nil
-}
-
-func recordFallback(ctx context.Context, tx pgx.Tx) (string, error) {
-	var incident string
-	err := tx.QueryRow(ctx, `SELECT 'email_verification_' || gen_random_uuid()::text WHERE NOT EXISTS(
- SELECT 1 FROM providers WHERE type='email' AND is_active)`).Scan(&incident)
-	if err != nil {
-		return "", err
-	}
-	if err = recordMail(ctx, tx, "mailer_resolve_fallback", incident, nil); err != nil {
-		return "", err
-	}
-	return incident, nil
-}
-
-func sealFixtureMail(ctx context.Context, tx pgx.Tx, user int64, code []byte) error {
-	envelope, err := sealFixtureCode(ctx, tx, code)
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec(ctx, "INSERT INTO contract_mail(user_id,envelope) VALUES($1,$2)", user, envelope)
-	return err
-}
-
-// Only the PHP test process holds the private key for the simulated mailbox.
-func sealFixtureCode(ctx context.Context, tx pgx.Tx, code []byte) (string, error) {
-	var encoded string
-	if err := tx.QueryRow(ctx, "SELECT public_key FROM contract_mailbox").Scan(&encoded); err != nil {
-		return "", err
-	}
-	key, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(key) != 32 {
-		return "", errors.New("invalid mailbox")
-	}
-	sealed, err := box.SealAnonymous(nil, code, (*[32]byte)(key), rand.Reader)
-	if err != nil {
-		return "", err
-	}
-	return base64.StdEncoding.EncodeToString(sealed), nil
 }
 
 func (ch emailChallenge) consumeCode(ctx context.Context, tx pgx.Tx, code string) (emailResult, error) {

@@ -1,4 +1,4 @@
-// Package ledger is a test-profile port of the LedgerService posting path.
+// Package ledger posts integer amounts to a locked wallet.
 // It makes no provider requests. Callers must supply a transaction-bound
 // recorder so a posting cannot commit without its audit and delivery intents.
 package ledger

@@ -12,13 +12,11 @@ import (
 	"open-casino/api-go/internal/catalogsql"
 )
 
-// Only the isolated simulator can supply this catalog. Read a complete,
-// non-empty snapshot before replacing any cached currencies or mappings.
 func paymentEndpoint(ctx context.Context) (string, string) {
 	if o, _ := ctx.Value(deliveryContext{}).(*Options); o != nil {
 		return o.PaymentURL, o.PaymentPublic
 	}
-	return "http://simulator:8090", "fixture"
+	return "", ""
 }
 func cpayHeaders(ctx context.Context, key string) (map[string]string, error) {
 	base, public := paymentEndpoint(ctx)
@@ -28,7 +26,7 @@ func cpayHeaders(ctx context.Context, key string) (map[string]string, error) {
 	}
 	var session struct{ Token string }
 	if err = providerJSON(ctx, base, "POST", "/api/public/auth", auth, nil, 2, &session); err != nil || session.Token == "" {
-		return nil, errors.New("simulator authentication failed")
+		return nil, errors.New("provider authentication failed")
 	}
 	return map[string]string{"Authorization": "Bearer " + session.Token}, nil
 }
@@ -72,25 +70,16 @@ func listCpayCurrencies(ctx context.Context, headers map[string]string) ([]field
 	return items, nil
 }
 
-func (s pilot) refreshCpay(w http.ResponseWriter, r *http.Request) {
+func (s apiService) refreshCpay(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
 	ctx := r.Context()
-	if s.runtime != nil {
-		ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
-	}
+	ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
+
 	var provider int64
-	var configured bool
-	var key string
-	err := s.main.QueryRow(ctx, `SELECT id,coalesce(jsonb_typeof(config::jsonb->'cpay')='object',false),
- CASE WHEN config #>> '{cpay,base_url}'='http://simulator:8090' AND config #>> '{cpay,public_key}'='fixture'
- THEN coalesce(config #>> '{cpay,private_key}','') ELSE '' END
- FROM providers WHERE slug='cpay' AND type='payment'`).Scan(&provider, &configured, &key)
-	if s.runtime != nil {
-		key = s.runtime.PaymentKey
-		configured = key != ""
-	}
+	key := s.runtime.PaymentKey
+	err := s.main.QueryRow(ctx, `SELECT id FROM providers WHERE slug='cpay' AND type='payment' AND is_active`).Scan(&provider)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		send(w, 404, fields{"message": `No query results for model [App\Models\Provider].`})
@@ -98,11 +87,8 @@ func (s pilot) refreshCpay(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		fail(w, err)
 		return
-	case !configured:
-		invalid(w, "provider", "CPAY provider config is not configured.")
-		return
 	case key == "":
-		send(w, 500, fields{"message": "Server Error"})
+		invalid(w, "provider", "CPAY provider config is not configured.")
 		return
 	}
 	items, err := fetchCpayCatalog(ctx, key)
@@ -123,13 +109,7 @@ func (s pilot) refreshCpay(w http.ResponseWriter, r *http.Request) {
 	var deleted int
 	err = pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error {
 		var locked int64
-		if s.runtime != nil {
-			if err := tx.QueryRow(ctx, `SELECT id FROM providers WHERE id=$1 AND slug='cpay' AND type='payment' AND is_active FOR UPDATE`, provider).Scan(&locked); err != nil {
-				return err
-			}
-		} else if err := tx.QueryRow(ctx, `SELECT id FROM providers WHERE id=$1 AND slug='cpay' AND type='payment'
-  AND config #>> '{cpay,base_url}'='http://simulator:8090' AND config #>> '{cpay,public_key}'='fixture'
-  AND config #>> '{cpay,private_key}'=$2 FOR UPDATE`, provider, key).Scan(&locked); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT id FROM providers WHERE id=$1 AND slug='cpay' AND type='payment' AND is_active FOR UPDATE`, provider).Scan(&locked); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, mergeCpay, string(raw))

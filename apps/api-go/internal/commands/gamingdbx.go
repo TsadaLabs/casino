@@ -2,22 +2,17 @@ package commands
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"open-casino/api-go/internal/catalogsql"
 )
 
-// The PHP contract fixture binds a verified ciphertext to the simulator.
-// Do not load either the encrypted value or the provider key in Go.
-// Callers lock the provider before checking the binding and enqueuing.
-func (s pilot) gamingDbx(w http.ResponseWriter, r *http.Request) {
+func (s apiService) gamingDbx(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
@@ -44,13 +39,11 @@ func (s pilot) gamingDbx(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var provider int64
-	var ticket string
 	var result fields
 	status := 202
 	err := pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error {
-		var enabled, local bool
-		err := tx.QueryRow(ctx, `SELECT id,is_active,coalesce(config #>> '{gamingdbx,base_url}'='http://simulator:8090',false)
-   FROM providers WHERE slug='gamingdbx' FOR UPDATE`).Scan(&provider, &enabled, &local)
+		var enabled bool
+		err := tx.QueryRow(ctx, `SELECT id,is_active FROM providers WHERE slug='gamingdbx' FOR UPDATE`).Scan(&provider, &enabled)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return missingRow("Provider", "")
 		}
@@ -60,38 +53,14 @@ func (s pilot) gamingDbx(w http.ResponseWriter, r *http.Request) {
 		if !test && !enabled {
 			return &catalogError{422, fields{"message": "GamingDBX provider is disabled."}}
 		}
-		if s.runtime != nil {
-			if s.runtime.GamingURL == "" || s.runtime.GamingKey == "" {
-				return &catalogError{422, fields{"message": "GamingDBX API key is not configured."}}
-			}
-			if test {
-				return nil
-			}
-		} else {
-			var credential int64
-			err = tx.QueryRow(ctx, `SELECT pc.id FROM provider_credentials pc JOIN contract_gamingdbx_bindings b
-   ON b.credential_id=pc.id AND b.cipher_hash=encode(sha256(convert_to(pc.value,'UTF8')),'hex')
-   WHERE pc.provider_id=$1 AND pc.name='api_key' FOR SHARE OF pc,b`, provider).Scan(&credential)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return &catalogError{422, fields{"message": "GamingDBX API key is not configured."}}
-			}
-			if err != nil {
-				return err
-			}
-			if !local {
-				return unsupportedProvider()
-			}
-			if test {
-				// Authorize the manifest fixture only. The short-lived ticket cannot
-				// call the provider and is discarded as soon as the request ends.
-				var random [32]byte
-				rand.Read(random[:])
-				ticket = hex.EncodeToString(random[:])
-				_, err = tx.Exec(ctx, `INSERT INTO contract_manifest_requests(digest,token_hash,expires_at)
-    SELECT $1,token_hash,now()+interval '10 seconds' FROM contract_gamingdbx_bindings WHERE credential_id=$2`, ticketDigest(ticket), credential)
-				return err
-			}
+
+		if s.runtime.GamingURL == "" || s.runtime.GamingKey == "" {
+			return &catalogError{422, fields{"message": "GamingDBX API key is not configured."}}
 		}
+		if test {
+			return nil
+		}
+
 		var id int64
 		err = tx.QueryRow(ctx, `SELECT id FROM catalog_sync_runs WHERE provider_id=$1 AND status IN ('queued','running','cancelling') ORDER BY id DESC LIMIT 1 FOR UPDATE`, provider).Scan(&id)
 		result = fields{}
@@ -133,7 +102,7 @@ func (s pilot) gamingDbx(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if test {
-		result, err = s.gamingManifest(ctx, provider, ticket)
+		result, err = s.gamingManifest(ctx, provider)
 		if err != nil {
 			fail(w, err)
 			return
@@ -148,23 +117,9 @@ func ticketDigest(ticket string) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func (s pilot) gamingManifest(ctx context.Context, provider int64, ticket string) (fields, error) {
+func (s apiService) gamingManifest(ctx context.Context, provider int64) (fields, error) {
 	var payload fields
-	var err error
-	if s.runtime != nil {
-		err = providerJSON(ctx, s.runtime.GamingURL, "GET", "/manifest", nil, map[string]string{"Authorization": "Bearer " + s.runtime.GamingKey}, 3, &payload)
-	} else {
-		err = simulatorJSON(ctx, "GET", "/contract/gamingdbx/manifest", nil, map[string]string{"Authorization": "Bearer " + ticket}, 3, &payload)
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		_, removeErr := s.main.Exec(cleanup, "DELETE FROM contract_manifest_requests WHERE digest=$1 OR expires_at<=now()", ticketDigest(ticket))
-		if err != nil {
-			return nil, err
-		}
-		if removeErr != nil {
-			return nil, removeErr
-		}
-	}
+	err := providerJSON(ctx, s.runtime.GamingURL, "GET", "/manifest", nil, map[string]string{"Authorization": "Bearer " + s.runtime.GamingKey}, 3, &payload)
 	if err != nil {
 		return nil, err
 	}

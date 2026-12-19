@@ -51,3 +51,12 @@ func TestComparisonModes(t *testing.T) {
 		t.Fatal("non-string containment")
 	}
 }
+
+func TestHistoryPeriod(t *testing.T) {
+	for _, value := range []string{"1.5", "0", "-1", "9223372036854775808", "999999999999"} {
+		node := testNode("aggregate_sum", map[string]any{"event_type": "fixture", "value_path": "points", "value": "1", "operator": ">", "period": map[string]any{"unit": "days", "value": json.Number(value)}})
+		if Validate(node) == nil {
+			t.Errorf("accepted period %s", value)
+		}
+	}
+}

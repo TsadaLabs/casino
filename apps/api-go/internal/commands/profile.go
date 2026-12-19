@@ -11,7 +11,7 @@ import (
 	"open-casino/api-go/internal/access"
 )
 
-func (s pilot) authenticate(w http.ResponseWriter, r *http.Request) (access.Actor, bool) {
+func (s apiService) authenticate(w http.ResponseWriter, r *http.Request) (access.Actor, bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	actor, err := access.Authenticate(s.main, r)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -34,7 +34,7 @@ func (s pilot) authenticate(w http.ResponseWriter, r *http.Request) (access.Acto
 	return actor, true
 }
 
-func (s pilot) adminActor(w http.ResponseWriter, r *http.Request) (access.Actor, bool) {
+func (s apiService) adminActor(w http.ResponseWriter, r *http.Request) (access.Actor, bool) {
 	actor, ok := s.authenticate(w, r)
 	if !ok {
 		return actor, false
@@ -50,7 +50,7 @@ func (s pilot) adminActor(w http.ResponseWriter, r *http.Request) (access.Actor,
 	return actor, true
 }
 
-func (s pilot) playerAccess(w http.ResponseWriter, r *http.Request) (access.Actor, bool) {
+func (s apiService) playerAccess(w http.ResponseWriter, r *http.Request) (access.Actor, bool) {
 	actor, ok := s.authenticate(w, r)
 	if !ok {
 		return actor, false
@@ -68,7 +68,7 @@ func (s pilot) playerAccess(w http.ResponseWriter, r *http.Request) (access.Acto
 	return actor, true
 }
 
-func (s pilot) profile(w http.ResponseWriter, r *http.Request) {
+func (s apiService) profile(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.playerAccess(w, r)
 	if !ok {
 		return

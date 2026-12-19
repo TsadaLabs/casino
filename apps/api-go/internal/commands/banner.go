@@ -27,7 +27,7 @@ type bannerLink struct {
 	bonus  *int64
 }
 
-func (s pilot) bannerMutation(w http.ResponseWriter, r *http.Request) {
+func (s apiService) bannerMutation(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

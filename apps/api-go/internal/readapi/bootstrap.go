@@ -34,7 +34,6 @@ const paymentCatalogSQL = `
     GROUP BY p.id ORDER BY p.sort_order,p.id`
 
 type bootstrapKey struct {
-	table            uint32
 	locale, audience string
 }
 type bootstrapEntry struct {
@@ -71,12 +70,6 @@ func (api catalog) bootstrap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := bootstrapKey{locale: params.locale, audience: params.audience}
-	// PostgreSQL assigns a new table OID when the test runner rebuilds a
-	// fixture. Never reuse the previous fixture's cached public settings.
-	if err := api.db.QueryRow(r.Context(), "SELECT 'providers'::regclass::oid").Scan(&key.table); err != nil {
-		failure(w, err)
-		return
-	}
 	payload := api.cache.get(key)
 	if payload == nil {
 		built, err := api.buildBootstrap(r, params)

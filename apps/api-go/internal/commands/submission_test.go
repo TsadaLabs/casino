@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -81,7 +82,8 @@ func TestIsolatedPayout(t *testing.T) {
 		t.Helper()
 		var id int64
 		check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			out, err := paymentCommand(true)(ctx, tx, user, 0, fields{"idempotency_key": key, "wallet_id": strconv.FormatInt(wallet, 10), "amount": "0.01", "meta": map[string]any{"to": "local", "provider_currency_route_id": strconv.FormatInt(route, 10)}})
+			configured := context.WithValue(ctx, deliveryContext{}, &Options{Withdrawals: true, PaymentKey: strings.Repeat("x", 32)})
+			out, err := paymentCommand(true)(configured, tx, user, 0, fields{"idempotency_key": key, "wallet_id": strconv.FormatInt(wallet, 10), "amount": "0.01", "meta": map[string]any{"to": "local", "provider_currency_route_id": strconv.FormatInt(route, 10)}})
 			if err != nil {
 				return err
 			}

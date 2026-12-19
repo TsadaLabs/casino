@@ -8,9 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Only the isolated contract schema has the fake object store. Acquire it
-// before touching catalog rows. Never call a cloud storage operation here.
-func (s pilot) clearCatalog(w http.ResponseWriter, r *http.Request) {
+func (s apiService) clearCatalog(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
@@ -49,12 +47,9 @@ func (s pilot) clearCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 			counts[step.name] = tag.RowsAffected()
 		}
-		if s.runtime != nil {
-			_, err := tx.Exec(ctx, "DELETE FROM media_uploads WHERE path LIKE 'media/games/%' OR path LIKE 'games/%'")
-			return err
-		}
-		_, err := tx.Exec(ctx, "DELETE FROM media_objects WHERE path LIKE 'games/%'")
+		_, err := tx.Exec(ctx, "DELETE FROM media_uploads WHERE path LIKE 'media/games/%' OR path LIKE 'games/%'")
 		return err
+
 	})
 	if err != nil {
 		fail(w, err)

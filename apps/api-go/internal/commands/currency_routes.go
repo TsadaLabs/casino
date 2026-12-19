@@ -18,7 +18,7 @@ var currencyRoute = catalogResource{"provider_currency_routes", "ProviderCurrenc
 	"provider_id", "currency_id", "provider_currency_code", "cpay_currency_id", "network_code", "network_label", "direction", "is_active", "meta",
 }}
 
-func (s pilot) editCurrencyRoute(w http.ResponseWriter, r *http.Request) {
+func (s apiService) editCurrencyRoute(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

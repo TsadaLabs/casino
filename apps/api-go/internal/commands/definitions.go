@@ -19,7 +19,7 @@ type definition struct {
 	projection string
 }
 
-func (s pilot) registerDefinitions(mux *routeMux) {
+func (s apiService) registerDefinitions(mux *routeMux) {
 	for _, d := range []definition{{ruleResource, catalogsql.RuleSelect}, {bonusResource, catalogsql.BonusSelect}} {
 		path := "/api/admin/" + d.table
 		handler := func(w http.ResponseWriter, r *http.Request) { s.editDefinition(w, r, d) }
@@ -56,7 +56,7 @@ func (d definition) saveInput(ctx context.Context, tx pgx.Tx, id int64, in field
 	return d.save(ctx, tx, id, patch)
 }
 
-func (s pilot) editDefinition(w http.ResponseWriter, r *http.Request, d definition) {
+func (s apiService) editDefinition(w http.ResponseWriter, r *http.Request, d definition) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

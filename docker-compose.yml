@@ -1,4 +1,4 @@
-# Local Go development. The stable Laravel installer uses docker-compose.laravel.yml.
+# Local Go development
 x-casino: &casino
   build: {context: ./apps/api-go, target: runtime}
   entrypoint: ["/bin/sh", "/dev-start.sh"]
@@ -69,12 +69,12 @@ services:
 
   api:
     <<: *casino
-    # Rebuild any stale local PHP image that used this service name.
     pull_policy: build
     command: [api]
     environment:
       <<: *http
       CASINO_LISTEN: ":8000"
+      CASINO_SANDBOX_DEPOSITS: ${CASINO_SANDBOX_DEPOSITS:-disabled}
     volumes:
       - ./docker/go-dev/start.sh:/dev-start.sh:ro
       - go-reader:/local/reader:ro
@@ -161,60 +161,10 @@ services:
       CHOKIDAR_USEPOLLING: "true"
     networks: [go_local]
 
-  api-test:
-    profiles: ["test"]
-    build:
-      context: .
-      dockerfile: docker/api/Dockerfile
-    environment:
-      APP_ENV: testing
-      CACHE_STORE: array
-      DB_CONNECTION: pgsql
-      DB_HOST: postgres-test
-      DB_PORT: 5432
-      DB_DATABASE: ${POSTGRES_TEST_DB:-tsada_test}
-      DB_USERNAME: ${POSTGRES_TEST_USER:-tsada_test}
-      DB_PASSWORD: ${POSTGRES_TEST_PASSWORD:-tsada_test}
-      DB_SSLMODE: ${DB_SSLMODE:-prefer}
-      SLOTEGRATOR_DB_CONNECTION: pgsql
-      SLOTEGRATOR_DB_HOST: postgres-test
-      SLOTEGRATOR_DB_PORT: 5432
-      SLOTEGRATOR_DB_DATABASE: ${POSTGRES_TEST_SLOTEGRATOR_DB:-tsada_test_slotegrator}
-      SLOTEGRATOR_DB_USERNAME: ${POSTGRES_TEST_USER:-tsada_test}
-      SLOTEGRATOR_DB_PASSWORD: ${POSTGRES_TEST_PASSWORD:-tsada_test}
-      SLOTEGRATOR_DB_SEARCH_PATH: public
-      SLOTEGRATOR_DB_SSLMODE: prefer
-    depends_on:
-      postgres-test:
-        condition: service_healthy
-    command: ["sh", "-lc", "if [ -f artisan ]; then sleep infinity; else echo 'apps/api is not scaffolded yet'; sleep infinity; fi"]
-    networks:
-      - tsada_net
-
-  postgres-test:
-    profiles: ["test"]
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_TEST_DB:-tsada_test}
-      POSTGRES_USER: ${POSTGRES_TEST_USER:-tsada_test}
-      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:-tsada_test}
-      POSTGRES_TEST_SLOTEGRATOR_DB: ${POSTGRES_TEST_SLOTEGRATOR_DB:-tsada_test_slotegrator}
-    volumes:
-      - ./docker/postgres-test/init:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_TEST_USER:-tsada_test} -d ${POSTGRES_TEST_DB:-tsada_test}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - tsada_net
-
 networks:
   go_local: {}
   go_data:
     internal: true
-  tsada_net:
-    driver: bridge
 
 volumes:
   go-pgdata:

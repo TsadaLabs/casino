@@ -44,7 +44,7 @@ export const useCasinoUpdates = () => {
     } catch (e: any) {
       if (token.value !== session) return
       if (action) error.value = e?.data?.message ?? 'Request interrupted. Check the deployment status before retrying.'
-      else if (!deploying.value) report.value = null
+      else if (!deploying.value && previous?.phase !== 'scheduled') report.value = null
     } finally {
       if (action) sending.value = false
     }

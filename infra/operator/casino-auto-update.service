@@ -1,0 +1,11 @@
+[Unit]
+Description=Casino Go auto-update
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=HOME=/root
+ExecStart=/usr/local/bin/casino-operator auto-update --root /srv/casino
+TimeoutStartSec=45min

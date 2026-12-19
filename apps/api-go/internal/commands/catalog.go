@@ -29,7 +29,7 @@ var (
 	gameResource      = catalogResource{"games", "Game", []string{"publisher_id", "name", "slug", "description", "game_type", "is_active"}}
 )
 
-func (s pilot) registerCatalog(mux *routeMux) {
+func (s apiService) registerCatalog(mux *routeMux) {
 	for _, pattern := range []string{"POST /api/admin/banners", "PUT /api/admin/banners/{id}", "DELETE /api/admin/banners/{id}", "POST /api/admin/banners/{id}/activate", "POST /api/admin/banners/{id}/deactivate"} {
 		mux.HandleFunc(pattern, s.bannerMutation)
 	}
@@ -81,14 +81,13 @@ func catalogInput(w http.ResponseWriter, r *http.Request) (fields, bool) {
 	return in, true
 }
 
-func (s pilot) catalogMutation(w http.ResponseWriter, r *http.Request, res catalogResource) {
+func (s apiService) catalogMutation(w http.ResponseWriter, r *http.Request, res catalogResource) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
 	ctx := r.Context()
-	if s.runtime != nil {
-		ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
-	}
+	ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
+
 	var in fields
 	if r.Method != "DELETE" && r.PathValue("image") == "" {
 		var ok bool

@@ -118,6 +118,16 @@ func TestStandalone(t *testing.T) {
 	if json.Unmarshal([]byte(read("pusher:connection_established")), &hello) != nil {
 		t.Fatal("invalid handshake")
 	}
+	call(t, "POST", "/api/broadcasting/auth", token, object{"socket_id": hello["socket_id"], "channel_name": "private-player.presence"}, 403)
+	const presence = "private-dashboard.presence"
+	presenceGrant := call(t, "POST", "/api/broadcasting/auth", token, object{"socket_id": hello["socket_id"], "channel_name": presence}, 200)
+	if ws.WriteJSON(object{"event": "pusher:subscribe", "data": object{"channel": presence, "auth": presenceGrant["auth"]}}) != nil {
+		t.Fatal("presence subscription failed")
+	}
+	read("pusher_internal:subscription_succeeded")
+	if read("players.online") != `{"count":0}` {
+		t.Fatal("unexpected online count or private data")
+	}
 	const ch = "private-dashboard.events"
 	call(t, "POST", "/api/broadcasting/auth", token, object{"socket_id": hello["socket_id"], "channel_name": "private-player.1"}, 403)
 	grant := call(t, "POST", "/api/broadcasting/auth", token, object{"socket_id": hello["socket_id"], "channel_name": ch}, 200)

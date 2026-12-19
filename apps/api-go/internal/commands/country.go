@@ -13,7 +13,7 @@ import (
 
 const countryFields = "id,code,name,phone_code,is_restricted,is_enabled,sort_order"
 
-func (s pilot) country(w http.ResponseWriter, r *http.Request) {
+func (s apiService) country(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

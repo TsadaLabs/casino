@@ -1,42 +1,41 @@
-import Echo from 'laravel-echo'
+import { markRaw } from 'vue'
 import Pusher from 'pusher-js'
 
 type ConnectionMode = 'public' | 'authenticated' | 'disconnected'
 
-const PLAYER_PRESENCE_CHANNEL = 'frontend.players'
+const PLAYER_PRESENCE_CHANNEL = 'private-player.presence'
 
 export const usePlayerRealtime = () => {
   const config = useRuntimeConfig()
 
-  const echo = useState<any | null>('player-realtime-echo', () => null)
+  const socket = useState<any | null>('player-realtime-socket', () => null)
   const isConnected = useState<boolean>('player-realtime-connected', () => false)
   const connectionMode = useState<ConnectionMode>('player-realtime-mode', () => 'disconnected')
   const lastAuthToken = useState<string | null>('player-realtime-last-auth-token', () => null)
 
-  const presenceBaseUrl = () => import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl
 
   const leavePresenceChannels = () => {
-    echo.value?.leave(PLAYER_PRESENCE_CHANNEL)
+    socket.value?.unsubscribe(PLAYER_PRESENCE_CHANNEL)
   }
 
   const joinPresenceChannel = (hasAuthToken: boolean) => {
-    if (!echo.value) {
+    if (!socket.value) {
       return
     }
 
     if (hasAuthToken) {
-      echo.value.join(PLAYER_PRESENCE_CHANNEL)
+      socket.value.subscribe(PLAYER_PRESENCE_CHANNEL)
     }
   }
 
   const disconnect = () => {
     leavePresenceChannels()
 
-    if (echo.value) {
-      echo.value.disconnect()
+    if (socket.value) {
+      socket.value.disconnect()
     }
 
-    echo.value = null
+    socket.value = null
     isConnected.value = false
     lastAuthToken.value = null
     connectionMode.value = 'disconnected'
@@ -48,13 +47,11 @@ export const usePlayerRealtime = () => {
     const hasSameAuthenticatedSession = nextMode === 'authenticated' && lastAuthToken.value === token
     const hasSamePublicSession = nextMode === 'public' && lastAuthToken.value === null
 
-    if (echo.value && connectionMode.value === nextMode && (hasSameAuthenticatedSession || hasSamePublicSession)) {
+    if (socket.value && connectionMode.value === nextMode && (hasSameAuthenticatedSession || hasSamePublicSession)) {
       return
     }
 
     disconnect()
-
-    ;(globalThis as any).Pusher = Pusher
 
     const authHeaders: Record<string, string> = {}
 
@@ -63,69 +60,42 @@ export const usePlayerRealtime = () => {
     }
 
     const useTls = config.public.reverbScheme === 'https'
-    const enabledTransports = useTls ? ['wss'] : ['ws']
-
-    const nextEcho = new Echo({
-      broadcaster: 'reverb',
-      key: config.public.reverbAppKey,
+    const pusher = markRaw(new Pusher(config.public.reverbAppKey, {
+      cluster: 'local',
       wsHost: config.public.reverbHost,
-      wsPort: useTls ? undefined : config.public.reverbPort,
-      wssPort: useTls ? config.public.reverbPort : undefined,
+      wsPort: Number(config.public.reverbPort),
+      wssPort: Number(config.public.reverbPort),
       forceTLS: useTls,
-      enabledTransports,
-      authorizer: (channel: { name: string }) => ({
-        authorize: async (socketId: string, callback: (error: boolean, data: unknown) => void) => {
-          try {
-            if (hasAuthToken) {
-              const requestHeaders = authHeaders.Authorization
-                ? { Authorization: authHeaders.Authorization }
-                : undefined
-
-              const response = await $fetch('/api/broadcasting/auth', {
-                method: 'POST',
-                baseURL: presenceBaseUrl(),
-                headers: requestHeaders,
-                body: {
-                  socket_id: socketId,
-                  channel_name: channel.name,
-                },
-              })
-
-              callback(false, response)
-              return
-            }
-
-            callback(true, new Error('Presence channels are available only for authenticated users.'))
-          } catch (error) {
-            callback(true, error)
-          }
-        },
-      }),
-      auth: {
+      enabledTransports: ['ws'],
+      disableStats: true,
+      channelAuthorization: {
+        endpoint: `${config.public.apiBaseUrl}/api/broadcasting/auth`,
+        transport: 'ajax',
         headers: authHeaders,
       },
-    })
-
-    const pusher = (nextEcho.connector as any)?.pusher
+    }))
 
     if (pusher?.connection) {
       pusher.connection.bind('connected', () => {
+        if (socket.value !== pusher) return
         isConnected.value = true
         joinPresenceChannel(hasAuthToken)
       })
 
       pusher.connection.bind('disconnected', () => {
+        if (socket.value !== pusher) return
         isConnected.value = false
         leavePresenceChannels()
       })
 
       pusher.connection.bind('error', () => {
+        if (socket.value !== pusher) return
         isConnected.value = false
         leavePresenceChannels()
       })
     }
 
-    echo.value = nextEcho
+    socket.value = pusher
     lastAuthToken.value = token ?? null
     connectionMode.value = authHeaders.Authorization ? 'authenticated' : 'public'
   }
@@ -139,7 +109,7 @@ export const usePlayerRealtime = () => {
   }
 
   return {
-    echo,
+    socket,
     isConnected,
     connectionMode,
     connectPublic,

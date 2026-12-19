@@ -22,7 +22,7 @@ func ticket(n int) string {
 }
 func ticketHash(raw string) string { d := sha256.Sum256([]byte(raw)); return hex.EncodeToString(d[:]) }
 
-func (s pilot) oauth(w http.ResponseWriter, r *http.Request) {
+func (s apiService) oauth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	ctx := r.Context()
@@ -42,12 +42,8 @@ func (s pilot) oauth(w http.ResponseWriter, r *http.Request) {
 	}
 	provider := r.PathValue("provider")
 	callback := strings.HasSuffix(r.URL.Path, "/callback")
-	base := "https://app.example.test/auth/oauth/callback?"
-	api := "https://api.example.test"
-	if s.runtime != nil {
-		api = s.runtime.PublicAPI
-		base = s.runtime.PlayerOrigin + "/auth/oauth/callback?"
-	}
+	api := s.runtime.PublicAPI
+	base := s.runtime.PlayerOrigin + "/auth/oauth/callback?"
 	intent := "login"
 	q := r.URL.Query()
 	redirect := func(target string) { w.Header().Set("Location", target); w.WriteHeader(302) }
@@ -65,21 +61,17 @@ func (s pilot) oauth(w http.ResponseWriter, r *http.Request) {
 	}
 	var client string
 	callbackURL := api + "/api/player/oauth/" + provider + "/callback"
-	if s.runtime != nil {
-		o := s.runtime.OAuth[provider]
-		if api == "" || s.runtime.PlayerOrigin == "" || o.ID == "" || o.Secret == "" {
-			reject("OAuth provider is not configured.")
-			return
-		}
-		err = s.main.QueryRow(ctx, `SELECT config #>> '{oauth,client_id}' FROM providers WHERE type='auth' AND is_active AND slug=$1 AND config #>> '{oauth,provider}'=$2`, provider+"-oauth", provider).Scan(&client)
-		if client != o.ID {
-			reject("OAuth provider is not configured.")
-			return
-		}
-	} else {
-		err = s.main.QueryRow(ctx, `SELECT config #>> '{oauth,client_id}' FROM providers WHERE type='auth' AND is_active AND slug=$1
- AND config #>> '{oauth,provider}'=$2 AND length(trim(config #>> '{oauth,client_secret}'))>0`, provider+"-oauth", provider).Scan(&client)
+	o := s.runtime.OAuth[provider]
+	if api == "" || s.runtime.PlayerOrigin == "" || o.ID == "" || o.Secret == "" {
+		reject("OAuth provider is not configured.")
+		return
 	}
+	err = s.main.QueryRow(ctx, `SELECT config #>> '{oauth,client_id}' FROM providers WHERE type='auth' AND is_active AND slug=$1 AND config #>> '{oauth,provider}'=$2`, provider+"-oauth", provider).Scan(&client)
+	if client != o.ID {
+		reject("OAuth provider is not configured.")
+		return
+	}
+
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && strings.TrimSpace(client) == "" {
 		reject("OAuth provider is not configured.")
 		return
@@ -151,15 +143,10 @@ func (s pilot) oauth(w http.ResponseWriter, r *http.Request) {
 		reject("OAuth authorization code is missing.")
 		return
 	}
-	// The provider substitute recognizes only pre-issued one-time fixture codes.
 	var sub, email string
 	var avatar *string
-	if s.runtime != nil {
-		sub, email, avatar, err = s.runtime.OAuth[provider].profile(ctx, provider, q.Get("code"), callbackURL)
-	} else {
-		err = s.main.QueryRow(ctx, `DELETE FROM contract_oauth_profiles WHERE provider=$1 AND digest=$2 AND expires>now()
- RETURNING subject,email,avatar`, provider, ticketHash(q.Get("code"))).Scan(&sub, &email, &avatar)
-	}
+	sub, email, avatar, err = s.runtime.OAuth[provider].profile(ctx, provider, q.Get("code"), callbackURL)
+
 	if errors.Is(err, pgx.ErrNoRows) {
 		reject("OAuth token exchange failed.")
 		return
@@ -246,7 +233,7 @@ func (ch loginChallenge) linkOAuth(ctx context.Context, tx pgx.Tx, provider, sub
 	_, err = tx.Exec(ctx, "INSERT INTO oauth_exchange(digest,user_id,expires) VALUES($1,$2,now()+interval '300 seconds')", ticketHash(code), id)
 	return err
 }
-func (s pilot) oauthExchange(w http.ResponseWriter, r *http.Request) {
+func (s apiService) oauthExchange(w http.ResponseWriter, r *http.Request) {
 	in, ok := catalogInput(w, r)
 	if !ok {
 		return

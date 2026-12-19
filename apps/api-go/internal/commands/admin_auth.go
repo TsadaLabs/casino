@@ -14,21 +14,13 @@ import (
 
 type adminCredentials struct{ email, password, device, code string }
 
-func (s pilot) adminAuth(w http.ResponseWriter, r *http.Request) {
+func (s apiService) adminAuth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	action := strings.TrimPrefix(r.URL.Path, "/api/admin/")
 	ctx := r.Context()
 	var result emailResult
 	err := pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error {
-		// This flag is only created by the disposable contract. Clients cannot
-		// select demo mode. Hold the flag stable until registration commits.
-		var demo bool
-		if s.runtime == nil {
-			if err := tx.QueryRow(ctx, "SELECT demo FROM contract_admin_profile FOR SHARE").Scan(&demo); err != nil {
-				return err
-			}
-		}
-		if action == "register" && !demo {
+		if action == "register" {
 			result = emailResult{404, fields{"message": ""}}
 			return nil
 		}
@@ -42,11 +34,7 @@ func (s pilot) adminAuth(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		var err error
-		if action == "register" {
-			result, err = creds.register(ctx, tx)
-		} else {
-			result, err = creds.authenticate(ctx, tx, action)
-		}
+		result, err = creds.authenticate(ctx, tx, action)
 		return err
 	})
 	if err != nil {
@@ -114,29 +102,6 @@ func adminAuthInput(action string, input fields) (adminCredentials, emailResult)
 		}
 	}
 	return c, emailResult{}
-}
-
-func (c adminCredentials) register(ctx context.Context, tx pgx.Tx) (emailResult, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(c.password), bcrypt.DefaultCost)
-	if err != nil {
-		return emailResult{}, err
-	}
-	// PHP's password_get_info requires the 2y marker for bcrypt. Go generates
-	// the same corrected bcrypt variant with a 2a marker.
-	if !strings.HasPrefix(string(hash), "$2a$") {
-		return emailResult{}, errors.New("unexpected bcrypt version")
-	}
-	hash[2] = 'y'
-	ch := emailChallenge{address: c.email, purpose: "admin"}
-	err = tx.QueryRow(ctx, `INSERT INTO users(email,password,role,created_at,updated_at)
- VALUES($1,$2,'admin',now(),now()) ON CONFLICT(email) DO NOTHING RETURNING id`, c.email, string(hash)).Scan(&ch.user)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return loginError("email", "The email has already been taken."), nil
-	}
-	if err != nil {
-		return emailResult{}, err
-	}
-	return ch.issue(ctx, tx, time.Now().Unix())
 }
 
 func (ch emailChallenge) adminSent(ctx context.Context, tx pgx.Tx) (emailResult, error) {

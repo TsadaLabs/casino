@@ -41,7 +41,7 @@ type DashboardActivity = {
 }
 
 const MAX_ACTIVITY_ITEMS = 5
-const ADMIN_EVENTS_CHANNEL = 'dashboard.events'
+const ADMIN_EVENTS_CHANNEL = 'private-dashboard.events'
 
 const toRelativeTime = (value: string | null): string => {
   if (!value) {
@@ -217,13 +217,13 @@ export const useAdminDashboardRecentEvents = () => {
       return
     }
 
-    const channel = realtime.echo.value?.private(ADMIN_EVENTS_CHANNEL)
+    const channel = realtime.socket.value?.subscribe(ADMIN_EVENTS_CHANNEL)
 
     if (!channel) {
       return
     }
 
-    channel.listen('.admin.event.recorded', (payload: AdminEventRecordedPayload) => {
+    channel.bind('admin.event.recorded', (payload: AdminEventRecordedPayload) => {
       if (!payload?.event) {
         return
       }
@@ -235,7 +235,7 @@ export const useAdminDashboardRecentEvents = () => {
   }
 
   const unsubscribe = () => {
-    realtime.echo.value?.leave(ADMIN_EVENTS_CHANNEL)
+    realtime.socket.value?.unsubscribe(ADMIN_EVENTS_CHANNEL)
     isSubscribed.value = false
   }
 

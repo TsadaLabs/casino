@@ -1,8 +1,4 @@
 services:
-  api-test:
-    volumes:
-      - ./apps/api:/var/www/html
-
   frontend:
     build:
       dockerfile: docker/frontend/Dockerfile
@@ -31,55 +27,7 @@ services:
       - ./apps/api-go:/src
       - go-modules:/go/pkg/mod
       - go-build:/root/.cache/go-build
-    environment:
-      FRONTEND_APP_URL: https://app.example.test
-      PGHOST: postgres-test
-      PGDATABASE: ${POSTGRES_TEST_DB:-tsada_test}
-      PGUSER: ${POSTGRES_TEST_USER:-tsada_test}
-      PGPASSWORD: ${POSTGRES_TEST_PASSWORD:-tsada_test}
-      PGSSLMODE: disable
-    command: ["go", "run", "-mod=readonly", "."]
-    depends_on:
-      postgres-test:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/up"]
-      interval: 2s
-      timeout: 2s
-      retries: 60
-    networks:
-      - tsada_net
-
-  catalog-restore-test:
-    profiles: ["test"]
-    image: postgres:17-alpine
-    user: postgres
-    network_mode: none
-    volumes:
-      - ./docker/catalog-test/restore.sh:/restore.sh:ro
-    entrypoint: ["sh", "/restore.sh"]
-
-  catalog-router-test:
-    extends:
-      file: docker-compose.yml
-      service: api-test
-    profiles: ["test"]
-    volumes:
-      - ./apps/api:/var/www/html
-    command: ["sh", "-ec", "export APP_KEY=base64:$$(php -r 'echo base64_encode(random_bytes(32));') && mkdir -p /tmp/catalog-control && touch /tmp/catalog-control/requests.lock && exec php -S 0.0.0.0:8088 tests/Contracts/router.php"]
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8088/api/public/languages"]
-      interval: 2s
-      timeout: 2s
-      retries: 10
-
-  catalog-browser-test:
-    profiles: ["test"]
-    build:
-      context: .
-      dockerfile: docker/catalog-test/Dockerfile
-    networks:
-      - tsada_net
+    command: ["go", "test", "-mod=readonly", "./..."]
 
 volumes:
   go-modules:

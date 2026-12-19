@@ -12,3 +12,7 @@ apps/admin/.output
 apps/frontend/node_modules
 apps/frontend/.nuxt
 apps/frontend/.output
+
+apps/api
+apps/api-go/.build
+**/operator.env

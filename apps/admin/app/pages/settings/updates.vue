@@ -13,8 +13,8 @@ const loading = ref(true)
 const phase = computed(() => report.value?.phase)
 const release = computed(() => report.value?.release)
 const formatted = (seconds: number) => new Date(seconds * 1000).toLocaleString()
-const statusPath = '/.well-known/tsada-update'
 const status: Record<string, string> = {
+  current: 'No newer stable release found.',
   checking: 'Checking GitHub Releases…',
   preparing: 'Verifying the release, downloading images and checking both databases…',
   completed: 'Update complete. All services passed their checks.',
@@ -43,10 +43,9 @@ async function confirmUpdate() {
   }
   const credentials = { password: password.value }
   password.value = ''
-  const response = cancel
+  cancel
     ? await request('cancel', credentials)
     : await request('install', { ...credentials, plan: report.value?.plan, at })
-  if (response && deploying.value) window.location.assign(statusPath)
 }
 </script>
 
@@ -57,14 +56,14 @@ async function confirmUpdate() {
         <div>
           <h2 class="text-lg font-semibold">Software updates</h2>
           <p class="mt-1 text-sm text-zinc-400">
-            Installed version {{ report?.current || 'unknown' }} · Stable
+            Installed version {{ report?.current || 'unknown' }} · Stable update channel
           </p>
           <p v-if="user && report && report.phase !== 'disabled'" class="mt-1 text-xs text-zinc-400">
             Admin #{{ user.id }} · {{ report.owner ? 'Update owner' : 'View only' }}
           </p>
         </div>
         <UiButton
-          v-if="report && !['disabled', 'scheduled', 'recovery'].includes(report.phase)"
+          v-if="report?.owner && !['disabled', 'scheduled', 'recovery'].includes(report.phase)"
           variant="ghost" class-name="border border-zinc-700" :disabled="busy" @click="request('check')"
         >
           Check for updates
@@ -78,9 +77,6 @@ async function confirmUpdate() {
         <p v-else-if="report.scheduled_at">Scheduled for {{ formatted(report.scheduled_at) }} (local time)</p>
         <p v-else-if="!report.available && release && report.current">No newer stable release found.</p>
         <p v-if="report?.error || error" role="alert" class="text-red-300">{{ error || report?.error }}</p>
-        <a v-if="deploying || report?.scheduled_at || !report" class="inline-block text-amber-300 underline" :href="statusPath">
-          Open maintenance status
-        </a>
       </div>
 
       <div v-if="report?.available && release" class="space-y-4 border-t border-zinc-800 pt-5">

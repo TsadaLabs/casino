@@ -16,7 +16,7 @@ type syncCommand struct {
 	conflict string
 }
 
-func (s pilot) registerSyncCommands(mux *routeMux) {
+func (s apiService) registerSyncCommands(mux *routeMux) {
 	for suffix, c := range map[string]syncCommand{
 		"slotegrator/sync-runs":         {"games", "Sync run is already active."},
 		"slotegrator/tags/sync-runs":    {"tags", "Tags sync run is already active."},
@@ -34,7 +34,7 @@ func (s pilot) registerSyncCommands(mux *routeMux) {
 	}
 }
 
-func (s pilot) startRun(w http.ResponseWriter, r *http.Request, c syncCommand) {
+func (s apiService) startRun(w http.ResponseWriter, r *http.Request, c syncCommand) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
@@ -68,17 +68,14 @@ func (s pilot) startRun(w http.ResponseWriter, r *http.Request, c syncCommand) {
 		}
 	}
 	ctx := r.Context()
-	if s.runtime != nil {
-		key, e := s.slotFixtureKey(ctx)
-		if e != nil || key == "" {
-			send(w, 422, fields{"message": "Slotegrator provider config is not configured."})
-			return
-		}
+	key, e := s.slotKey(ctx)
+	if e != nil || key == "" {
+		send(w, 422, fields{"message": "Slotegrator provider config is not configured."})
+		return
 	}
+
 	response := fields{}
 	status := 202
-	// The default Slotegrator connection stays read-only. Only the isolated
-	// sync transactions may change runs and their test delivery records.
 	err := pgx.BeginTxFunc(ctx, s.slots, pgx.TxOptions{AccessMode: pgx.ReadWrite}, func(tx pgx.Tx) error {
 		id, err := activeSlotRun(ctx, tx, c.resource)
 		switch {
@@ -107,7 +104,7 @@ func (s pilot) startRun(w http.ResponseWriter, r *http.Request, c syncCommand) {
 	send(w, status, response)
 }
 
-func (s pilot) cancelRun(w http.ResponseWriter, r *http.Request, resource string) {
+func (s apiService) cancelRun(w http.ResponseWriter, r *http.Request, resource string) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}

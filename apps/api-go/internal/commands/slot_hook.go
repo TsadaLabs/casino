@@ -78,7 +78,7 @@ func parseSlotForm(raw string, headers map[string]string) (slotForm, string, err
 	}
 	return p, strings.Join(canonical, "&"), nil
 }
-func (s pilot) slotHook(w http.ResponseWriter, r *http.Request) {
+func (s apiService) slotHook(w http.ResponseWriter, r *http.Request) {
 	reject := func(msg string) { send(w, 200, fields{"error_code": "INTERNAL_ERROR", "error_description": msg}) }
 	headers := map[string]string{}
 	for _, k := range []string{"X-Merchant-Id", "X-Timestamp", "X-Nonce", "X-Sign"} {
@@ -90,10 +90,7 @@ func (s pilot) slotHook(w http.ResponseWriter, r *http.Request) {
 			headers[k] = r.Header.Get(k)
 		}
 	}
-	merchant := "fixture"
-	if s.runtime != nil {
-		merchant = s.runtime.MerchantID
-	}
+	merchant := s.runtime.MerchantID
 	if merchant == "" || headers["X-Merchant-Id"] != merchant {
 		reject("Invalid merchant id.")
 		return
@@ -106,9 +103,7 @@ func (s pilot) slotHook(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var key string
-	if s.runtime == nil {
-		key, err = s.slotFixtureKey(ctx)
-	} else {
+	{
 		var active bool
 		err = s.main.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE type='game' AND slug='slotegrator' AND is_active)").Scan(&active)
 		if active {

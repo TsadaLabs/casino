@@ -1,0 +1,124 @@
+package acceptance
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func (s *suite) exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if _, err := s.db.Exec(t.Context(), query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+func (s *suite) publicCatalog(t *testing.T) {
+	s.exec(t, `WITH p AS (INSERT INTO publishers(name,slug) VALUES('Synthetic Studio','studio') RETURNING id),
+ c AS (INSERT INTO categories(name,slug) VALUES('Synthetic','synthetic') RETURNING id),
+ g AS (INSERT INTO games(name,slug,is_active,publisher_id)
+ SELECT v.title,v.slug,v.active,p.id FROM p CROSS JOIN (VALUES ('Lucky Seven','seven',true),('Fortune','fortune',true),('Hidden','hidden',false)) AS v(title,slug,active) RETURNING id)
+ INSERT INTO category_game SELECT c.id,g.id FROM c CROSS JOIN g`)
+	get := func(path string) object { t.Helper(); return s.request(t, "GET", "/api/public/"+path, "", nil, 200) }
+	for _, path := range []string{"games", "categories/synthetic/games", "publishers/studio/games"} {
+		data := get(path)["data"].([]any)
+		if len(data) != 2 {
+			t.Fatalf("%s inactive game visible or missing active game", path)
+		}
+		for _, game := range data {
+			if game.(object)["slug"] == "hidden" {
+				t.Fatal("hidden game exposed")
+			}
+		}
+		first := get(path + "?per_page=1")
+		next := get(path + "?per_page=1&cursor=" + url.QueryEscape(first["meta"].(object)["next_cursor"].(string)))
+		back := get(path + "?per_page=1&cursor=" + url.QueryEscape(next["meta"].(object)["prev_cursor"].(string)))
+		slug := func(o object) any { return o["data"].([]any)[0].(object)["slug"] }
+		if slug(next) == slug(first) || slug(back) != slug(first) {
+			t.Fatalf("%s cursor order", path)
+		}
+	}
+	for path, n := range map[string]int{"games?search=ucKy": 1, "games?search=STUD": 2, "games?search=hidden": 0, "games?search=absent": 0} {
+		if len(get(path)["data"].([]any)) != n {
+			t.Errorf("%s search mismatch", path)
+		}
+	}
+	for _, p := range []string{"games/seven", "publishers/studio", "categories/synthetic"} {
+		if get(p)["data"].(object)["slug"] != strings.Split(p, "/")[1] {
+			t.Fatal(p)
+		}
+	}
+	s.request(t, "GET", "/api/public/games/hidden", "", nil, 404)
+	for _, p := range []string{"games?per_page=0", "games?per_page=101", "games?per_page=1.5", "games?search=" + strings.Repeat("x", 256), "bootstrap?audience=invalid", "banners?placement=home&locale=unrecognized"} {
+		s.request(t, "GET", "/api/public/"+p, "", nil, 422)
+	}
+	s.exec(t, `INSERT INTO providers(name,type,slug,is_active,config) VALUES ('Tag','tracking','google-tag',true,'{"google_tag":{"tag_id":"G-TEST123"},"private":"never-return"}')`)
+	tag := func(locale string) any {
+		d := get("bootstrap?locale=" + locale)["data"].(object)
+		if strings.Contains(fmt.Sprint(d), "never-return") {
+			t.Fatal("private provider fields exposed")
+		}
+		return d["tracking"].(object)["google_tag_id"]
+	}
+	if tag("es") != "G-TEST123" {
+		t.Fatal("tracking configuration missing")
+	}
+	s.exec(t, "UPDATE providers SET is_active=false WHERE slug='google-tag'")
+	if tag("es") != "G-TEST123" || tag("fr") != nil {
+		t.Fatal("cache scope or inactive provider")
+	}
+	s.exec(t, "UPDATE languages SET is_enabled=false")
+	if len(get("languages")["data"].([]any)) != 0 {
+		t.Fatal("disabled languages visible")
+	}
+}
+func (s *suite) playerAccess(t *testing.T) {
+	s.exec(t, `INSERT INTO wallets(user_id,currency_id,type) SELECT u.id,c.id,'funds' FROM users u,currencies c WHERE c.is_default AND u.email='player@contract.test' ON CONFLICT DO NOTHING`)
+	s.exec(t, "INSERT INTO tags(code,name) VALUES('assignment','Assignment')")
+	var player, own, other, tag int64
+	if err := s.db.QueryRow(t.Context(), `WITH u AS (INSERT INTO users(email,role) VALUES('other@contract.test','player') RETURNING id),
+ w AS (INSERT INTO wallets(user_id,currency_id,type) SELECT u.id,c.id,'funds' FROM u,currencies c WHERE c.is_default RETURNING id)
+ SELECT x.user_id,x.id,w.id,t.id FROM wallets x JOIN users p ON p.id=x.user_id CROSS JOIN w CROSS JOIN tags t
+ WHERE p.email='player@contract.test' AND x.type='funds' AND t.code='assignment' LIMIT 1`).Scan(&player, &own, &other, &tag); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"balance", "statement"} {
+		url := func(id int64) string { return fmt.Sprintf("/api/player/wallets/%d/%s", id, action) }
+		s.request(t, "GET", url(other), s.player, nil, 404)
+		data := s.request(t, "GET", url(own), s.player, nil, 200)
+		if action == "balance" && data["data"].(object)["balance_minor"] != float64(0) {
+			t.Fatal("new wallet balance")
+		}
+	}
+	opts := fmt.Sprintf("/api/player/wallets/%d/payment-options", own)
+	s.request(t, "GET", fmt.Sprintf("/api/player/wallets/%d/payment-options?direction=deposit", other), s.player, nil, 403)
+	s.request(t, "GET", opts, s.player, nil, 422)
+	s.request(t, "GET", opts+"?direction=unknown", s.player, nil, 422)
+	s.exec(t, `WITH p AS (INSERT INTO providers(name,display_name,type,slug,is_active,config) VALUES ('Test','Test payment','payment','dummy',true,'{"private":"never-return"}') RETURNING id)
+ INSERT INTO provider_currency_routes(provider_id,currency_id,provider_currency_code,network_code) SELECT p.id,w.currency_id,'TEST','INTERNAL' FROM p,wallets w WHERE w.id=$1`, own)
+	for _, direction := range []string{"deposit", "withdrawal"} {
+		data := s.request(t, "GET", opts+"?direction="+direction, s.player, nil, 200)["data"].(object)
+		providers := data["providers"].([]any)
+		if len(providers) != 1 {
+			t.Fatal("wrong provider count")
+		}
+		provider := providers[0].(object)
+		if provider["flow"] != "test-payment" || provider["name"] != nil || provider["slug"] != nil || provider["config"] != nil {
+			t.Fatal("wrong payment provider fields")
+		}
+	}
+	path := fmt.Sprintf("/api/admin/players/%d/tags", player)
+	for _, reason := range []string{"assigned", "already_assigned"} {
+		d := s.request(t, "POST", path, s.admin, object{"tag_id": tag}, 200)
+		if d["meta"].(object)["reason"] != reason {
+			t.Fatal("assignment replay")
+		}
+	}
+	s.request(t, "DELETE", fmt.Sprintf("/api/admin/tags/%d", tag), s.admin, nil, 422)
+	for _, reason := range []string{"removed", "not_assigned"} {
+		d := s.request(t, "DELETE", fmt.Sprintf("%s/%d", path, tag), s.admin, nil, 200)
+		if d["meta"].(object)["reason"] != reason {
+			t.Fatal("removal replay")
+		}
+	}
+}

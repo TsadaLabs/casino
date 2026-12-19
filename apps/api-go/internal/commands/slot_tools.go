@@ -12,25 +12,16 @@ import (
 	"open-casino/api-go/internal/catalogsql"
 )
 
-func (s pilot) slotFixtureKey(ctx context.Context) (string, error) {
-	if s.runtime != nil {
-		if s.runtime.SlotURL == "" || s.runtime.MerchantID == "" {
-			return "", pgx.ErrNoRows
-		}
-		var active bool
-		err := s.main.QueryRow(ctx, "SELECT is_active FROM providers WHERE slug='slotegrator' AND type='game' AND is_active").Scan(&active)
-		return s.runtime.MerchantKey, err
+func (s apiService) slotKey(ctx context.Context) (string, error) {
+	if s.runtime.SlotURL == "" || s.runtime.MerchantID == "" {
+		return "", pgx.ErrNoRows
 	}
-	var key string
-	err := s.main.QueryRow(ctx, `SELECT coalesce(config #>> '{slotegrator,merchant_key}','') FROM providers
-   WHERE slug='slotegrator' AND type='game' AND is_active
-   AND config #>> '{slotegrator,base_url}'='http://simulator:8090'
-   AND config #>> '{slotegrator,merchant_id}'='fixture'`).Scan(&key)
-
-	return key, err
+	var active bool
+	err := s.main.QueryRow(ctx, "SELECT is_active FROM providers WHERE slug='slotegrator' AND type='game' AND is_active").Scan(&active)
+	return s.runtime.MerchantKey, err
 }
 
-func (s pilot) registerSlotTools(mux *routeMux) {
+func (s apiService) registerSlotTools(mux *routeMux) {
 	const prefix = "/api/admin/providers/slotegrator/"
 	for _, name := range []string{"jackpots", "free-vouchers", "free-spins", "limits", "validation"} {
 		mux.HandleFunc("GET "+prefix+name, func(w http.ResponseWriter, r *http.Request) { s.slotTool(w, r, name) })
@@ -38,28 +29,21 @@ func (s pilot) registerSlotTools(mux *routeMux) {
 	mux.HandleFunc("POST "+prefix+"validation", func(w http.ResponseWriter, r *http.Request) { s.slotTool(w, r, "validation") })
 }
 
-func (s pilot) slotTool(w http.ResponseWriter, r *http.Request, name string) {
+func (s apiService) slotTool(w http.ResponseWriter, r *http.Request, name string) {
 	if _, ok := s.adminActor(w, r); !ok {
 		return
 	}
 	if name == "jackpots" || name == "free-vouchers" {
-		// Both Laravel controllers unconditionally return an empty collection.
 		send(w, 200, fields{"data": []any{}})
 		return
 	}
 	ctx := r.Context()
-	var configured bool
-	err := s.main.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM providers WHERE slug='slotegrator'
-  AND type='game' AND is_active AND jsonb_typeof(config::jsonb->'slotegrator') IN ('object','array'))`).Scan(&configured)
-	if err != nil {
+	key, err := s.slotKey(ctx)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		fail(w, err)
 		return
 	}
-	if s.runtime != nil {
-		key, e := s.slotFixtureKey(ctx)
-		configured = e == nil && key != ""
-	}
-	if !configured {
+	if key == "" {
 		send(w, 422, fields{"message": "Slotegrator provider config is not configured."})
 		return
 	}
@@ -71,19 +55,7 @@ func (s pilot) slotTool(w http.ResponseWriter, r *http.Request, name string) {
 	if name == "free-spins" {
 		path, label = "/limits/freespin", "freespin limits"
 	}
-	key, err := s.slotFixtureKey(ctx)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		fail(w, err)
-		return
-	}
-	var raw []any
-	if key != "" {
-		if s.runtime != nil {
-			raw, err = providerList(ctx, s.runtime.SlotURL, path, slotHeaders(url.Values{}, key, s.runtime.MerchantID))
-		} else {
-			raw, err = simulatorList(ctx, path, simulatorHeaders(url.Values{}, key))
-		}
-	}
+	raw, err := providerList(ctx, s.runtime.SlotURL, path, slotHeaders(url.Values{}, key, s.runtime.MerchantID))
 	if raw == nil || err != nil {
 		send(w, 502, fields{"message": "Failed to load " + label + " from Slotegrator."})
 		return
@@ -131,7 +103,7 @@ func limitText(v any) string {
 
 const sessionRequired = "Validation requires a successful real game session opened within the last 15 minutes."
 
-func (s pilot) validation(w http.ResponseWriter, r *http.Request) {
+func (s apiService) validation(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var session json.RawMessage
 	err := s.main.QueryRow(ctx, `SELECT json_build_object('id',s.id,'user_id',s.user_id,'game_id',s.game_id,

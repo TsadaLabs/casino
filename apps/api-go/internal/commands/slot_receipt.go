@@ -30,7 +30,7 @@ type slotReversal struct {
 
 // Record the request on the provider connection first. Store a durable result
 // alongside the main posting so an interrupted projection can resume safely.
-func (s pilot) settleSlot(ctx context.Context, p slotForm, w slotWallet) (json.RawMessage, error) {
+func (s apiService) settleSlot(ctx context.Context, p slotForm, w slotWallet) (json.RawMessage, error) {
 	v := p.Values
 	action, external := v["action"], v["transaction_id"]
 	payload := fields{}
@@ -302,7 +302,7 @@ func (w slotWallet) applySlot(ctx context.Context, tx pgx.Tx, p slotForm, id int
 	return e
 }
 
-func (s pilot) resolveSlotRefunds(ctx context.Context, w slotWallet, bet map[string]string) error {
+func (s apiService) resolveSlotRefunds(ctx context.Context, w slotWallet, bet map[string]string) error {
 	rows, err := s.slots.Query(ctx, `SELECT request_payload::text FROM slotegrator_transactions WHERE status='pending_resolution' AND action='refund'
  AND bet_transaction_id=$1 AND player_id=$2 AND currency_code=$3 AND game_uuid=$4 ORDER BY id LIMIT 100`, bet["transaction_id"], bet["player_id"], w.Payload, bet["game_uuid"])
 	if err != nil {

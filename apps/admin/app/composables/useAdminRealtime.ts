@@ -1,4 +1,4 @@
-import Echo from 'laravel-echo'
+import { markRaw } from 'vue'
 import Pusher from 'pusher-js'
 
 type ConnectionMode = 'authenticated' | 'disconnected'
@@ -6,16 +6,16 @@ type ConnectionMode = 'authenticated' | 'disconnected'
 export const useAdminRealtime = () => {
   const config = useRuntimeConfig()
 
-  const echo = useState<any | null>('admin-realtime-echo', () => null)
+  const socket = useState<any | null>('admin-realtime-socket', () => null)
   const isConnected = useState<boolean>('admin-realtime-connected', () => false)
   const connectionMode = useState<ConnectionMode>('admin-realtime-mode', () => 'disconnected')
 
   const disconnect = () => {
-    if (echo.value) {
-      echo.value.disconnect()
+    if (socket.value) {
+      socket.value.disconnect()
     }
 
-    echo.value = null
+    socket.value = null
     isConnected.value = false
     connectionMode.value = 'disconnected'
   }
@@ -34,49 +34,45 @@ export const useAdminRealtime = () => {
       return
     }
 
-    ;(globalThis as any).Pusher = Pusher
-
     const useTls = config.public.reverbScheme === 'https'
-    const enabledTransports = useTls ? ['wss'] : ['ws']
-
-    const nextEcho = new Echo({
-      broadcaster: 'reverb',
-      key: appKey,
-      wsHost,
-      wsPort: useTls ? undefined : config.public.reverbPort,
-      wssPort: useTls ? config.public.reverbPort : undefined,
+    const pusher = markRaw(new Pusher(appKey, {
+      cluster: 'local',
+      wsHost: wsHost,
+      wsPort: Number(config.public.reverbPort),
+      wssPort: Number(config.public.reverbPort),
       forceTLS: useTls,
-      enabledTransports,
-      authEndpoint: `${config.public.apiBaseUrl}/api/broadcasting/auth`,
-      auth: {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+      enabledTransports: ['ws'],
+      disableStats: true,
+      channelAuthorization: {
+        endpoint: `${config.public.apiBaseUrl}/api/broadcasting/auth`,
+        transport: 'ajax',
+        headers: { Authorization: `Bearer ${token}` },
       },
-    })
-
-    const pusher = (nextEcho.connector as any)?.pusher
+    }))
 
     if (pusher?.connection) {
       pusher.connection.bind('connected', () => {
+        if (socket.value !== pusher) return
         isConnected.value = true
       })
 
       pusher.connection.bind('disconnected', () => {
+        if (socket.value !== pusher) return
         isConnected.value = false
       })
 
       pusher.connection.bind('error', () => {
+        if (socket.value !== pusher) return
         isConnected.value = false
       })
     }
 
-    echo.value = nextEcho
+    socket.value = pusher
     connectionMode.value = 'authenticated'
   }
 
   return {
-    echo,
+    socket,
     isConnected,
     connectionMode,
     connectAuthenticated,

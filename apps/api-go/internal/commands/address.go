@@ -24,9 +24,8 @@ func depositAddress(ctx context.Context, tx pgx.Tx, user, wallet int64, in field
 	var slug, direction, configured, secret, coin, node string
 	var active bool
 	err := tx.QueryRow(ctx, `SELECT p.id,r.currency_id,p.slug,r.direction,r.is_active AND p.is_active,coalesce(r.cpay_currency_id,r.meta->>'cpay_currency_id',''),
- coalesce(CASE WHEN p.config #>> '{cpay,base_url}'='http://simulator:8090' AND p.config #>> '{cpay,public_key}'='fixture' THEN p.config #>> '{cpay,private_key}' END,''),
  r.provider_currency_code,coalesce(r.meta->>'cpay_node_type',r.network_code,'')
- FROM provider_currency_routes r JOIN providers p ON p.id=r.provider_id WHERE r.id=$1 AND p.type='payment' FOR SHARE`, route).Scan(&provider, &currency, &slug, &direction, &active, &configured, &secret, &coin, &node)
+ FROM provider_currency_routes r JOIN providers p ON p.id=r.provider_id WHERE r.id=$1 AND p.type='payment' FOR SHARE`, route).Scan(&provider, &currency, &slug, &direction, &active, &configured, &coin, &node)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return zero, validationError(key, "The selected provider currency route id is invalid.")
 	}

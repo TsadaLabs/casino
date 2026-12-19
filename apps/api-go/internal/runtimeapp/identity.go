@@ -174,10 +174,34 @@ func (a *app) websocket(parent context.Context) http.HandlerFunc {
 		}()
 		tick := time.NewTicker(20 * time.Second)
 		defer tick.Stop()
+		const presence = "private-dashboard.presence"
+		online := a.stream + "online-players"
+		// One expiring score per authenticated player, shared by every tab and replica.
+		// Only administrators receive the count. No member identifiers leave Redis.
+		snapshot := func() error {
+			now := time.Now().Unix()
+			count, err := a.redis.ZCount(ctx, online, strconv.FormatInt(now-45, 10), "+inf").Result()
+			if err != nil {
+				return err
+			}
+			return write(message{Event: "players.online", Channel: presence, Data: fmt.Sprintf(`{"count":%d}`, count)})
+		}
 		valid := func(id int64, channel string) bool {
 			var actor access.Actor
 			err := a.main.QueryRow(ctx, `SELECT u.id,u.role,u.email_verified_at IS NOT NULL FROM personal_access_tokens t JOIN users u ON u.id=t.tokenable_id WHERE t.id=$1 AND t.tokenable_type='App\Models\User' AND (t.expires_at IS NULL OR t.expires_at>now())`, id).Scan(&actor.ID, &actor.Role, &actor.Verified)
-			return err == nil && (actor.Role != "admin" || actor.Verified) && commands.AllowsPrivateChannel(actor, channel)
+			if err != nil || actor.Role == "admin" && !actor.Verified || !commands.AllowsPrivateChannel(actor, channel) {
+				return false
+			}
+			if channel == "private-player.presence" {
+				now := time.Now().Unix()
+				_, err = a.redis.Pipelined(ctx, func(p redis.Pipeliner) error {
+					p.ZRemRangeByScore(ctx, online, "-inf", strconv.FormatInt(now-46, 10))
+					p.ZAdd(ctx, online, redis.Z{Score: float64(now), Member: actor.ID})
+					p.Expire(ctx, online, time.Minute)
+					return nil
+				})
+			}
+			return err == nil
 		}
 		for {
 			select {
@@ -188,6 +212,9 @@ func (a *app) websocket(parent context.Context) http.HandlerFunc {
 					if !valid(id, ch) {
 						return
 					}
+				}
+				if _, ok := granted[presence]; ok && snapshot() != nil {
+					return
 				}
 				if write(message{Event: "pusher:ping", Data: map[string]any{}}) != nil {
 					return
@@ -223,6 +250,9 @@ func (a *app) websocket(parent context.Context) http.HandlerFunc {
 					}
 					granted[req.Channel] = id
 					if write(message{Event: "pusher_internal:subscription_succeeded", Channel: req.Channel, Data: "{}"}) != nil {
+						return
+					}
+					if req.Channel == presence && snapshot() != nil {
 						return
 					}
 				}
