@@ -66,6 +66,13 @@ try {
     const changed = await fetch(settings, { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ horizontal_logo_url: '/Release.png' }) })
     assert.equal(changed.status, 200)
     assert.equal((await changed.json()).data.horizontal_logo_url, '/Release.png')
+    await dashboard.goto(admin + '/providers', { waitUntil: 'networkidle' })
+    const rows = dashboard.locator('tbody tr')
+    await rows.first().waitFor({ timeout: 10000 })
+    assert.deepEqual((await rows.locator('a').allTextContents()).map(s => s.trim()).sort(),
+      ['CPAY', 'Dummy', 'Facebook OAuth', 'GamingDBX', 'Google OAuth', 'Google Tag', 'Resend', 'Slotegrator'])
+    assert.equal(await rows.getByText('Disabled', { exact: true }).count(), 8)
+    console.log('PASS admin shows all eight disabled providers')
     await dashboard.goto(admin + '/settings/updates', { waitUntil: 'networkidle' })
     await dashboard.getByText('Dashboard updates are disabled on this installation.').waitFor({ timeout: 10000 })
     assert.equal(await dashboard.getByText('Check for updates').count(), 0)

@@ -150,8 +150,6 @@ func TestRouteContracts(t *testing.T) {
 			switch path {
 			case "/api/public/banners", "/api/admin/providers/slotegrator/free-spins", "/api/admin/providers/slotegrator/limits", "/api/admin/providers/slotegrator/validation":
 				status = 422
-			case "/api/admin/providers/cpay/currencies", "/api/admin/providers/gamingdbx/sync-runs":
-				status = 404
 			}
 			t.Run("read/"+route, func(t *testing.T) {
 				out := s.request(t, method, path, token, nil, status)
@@ -161,6 +159,13 @@ func TestRouteContracts(t *testing.T) {
 			})
 		}
 	}
+	t.Run("missing providers", func(t *testing.T) {
+		for slug, suffix := range map[string]string{"cpay": "currencies", "gamingdbx": "sync-runs"} {
+			s.exec(t, "UPDATE providers SET slug=$2 WHERE slug=$1", slug, "hidden-"+slug)
+			s.request(t, "GET", "/api/admin/providers/"+slug+"/"+suffix, s.admin, nil, 404)
+			s.exec(t, "UPDATE providers SET slug=$1 WHERE slug=$2", slug, "hidden-"+slug)
+		}
+	})
 	t.Run("domain", func(t *testing.T) { s.domain(t) })
 	s.regressions(t)
 }

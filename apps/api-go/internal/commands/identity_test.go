@@ -217,7 +217,7 @@ func checkSandbox(t *testing.T, db *pgxpool.Pool) {
 	}
 	defer tx.Rollback(ctx)
 	var user, cur, route int64
-	err = tx.QueryRow(ctx, `WITH p AS (INSERT INTO providers(name,slug,type,is_active) VALUES ('Test','dummy','payment',true) RETURNING id),
+	err = tx.QueryRow(ctx, `WITH p AS (UPDATE providers SET is_active=true WHERE slug='dummy' RETURNING id),
  c AS (SELECT id FROM currencies WHERE code='BTC'),
  u AS (SELECT id FROM users WHERE email='new@example.test'),
  w AS (INSERT INTO wallets(user_id,currency_id,type) SELECT u.id,c.id,'funds' FROM u,c ON CONFLICT DO NOTHING),

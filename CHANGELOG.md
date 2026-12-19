@@ -4,6 +4,21 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.3.0-rc.3 - 2026-12-19
+
+### Fixed
+
+- The admin Providers page now lists all eight built-in providers on a fresh Go installation. The main database migration also adds missing providers and payment routes on upgrade, preserving existing credentials, configuration and one-way routes.
+- All newly added providers and routes start disabled. A fresh installation includes eight CPAY route templates and one Dummy test route. Configure credentials and bind CPAY currency IDs before enabling payments.
+
+### Changed
+
+- The host operator can reuse an existing Compose project, external network and private player IPv4 address. The default installation is unchanged.
+
+### Installation and compatibility
+
+Use the [RC3 operator guide](https://github.com/TsadaLabs/casino/blob/v0.3.0-rc.3/docs/go-runtime.md) for a fresh installation or an explicit update from a managed RC1 or RC2 installation. Keep the paired database backups. This prerelease is for isolated evaluation with synthetic data. Stable updates skip release candidates.
+
 ## 0.3.0-rc.2 - 2026-12-19
 
 ### Go release candidate

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -42,10 +43,35 @@ const overlay = `services:
       PGSSLMODE:
 `
 
+// Hosts with a separately managed database network can retain their
+// existing Compose project, ingress ports and trusted SSR source address.
+var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+func (o *operator) hostConfig() (string, string, error) {
+	project := o.config["CASINO_COMPOSE_PROJECT"]
+	if project == "" {
+		project = "casino-go"
+	}
+	if !projectName.MatchString(project) {
+		return "", "", errors.New("invalid Compose project")
+	}
+	network, player := o.config["CASINO_EXTERNAL_NETWORK"], o.config["CASINO_PLAYER_IPV4"]
+	if network == "" && player == "" {
+		return project, overlay, nil
+	}
+	ip, err := netip.ParseAddr(player)
+	if !projectName.MatchString(network) || err != nil || !ip.Is4() || !ip.IsPrivate() {
+		return "", "", errors.New("external network and private player IPv4 address required together")
+	}
+	custom := strings.Replace(overlay, "  casino-player:\n", "  casino-player:\n    networks:\n      candidate:\n        ipv4_address: "+ip.String()+"\n", 1)
+	return project, custom + "networks:\n  candidate:\n    external: true\n    name: \"" + network + "\"\n", nil
+}
+
 var envName = regexp.MustCompile(`^(CASINO_[A-Z0-9_]+|TERMII_[A-Z0-9_]+|RULES_ENGINE_ENABLED|MAIL_FROM_ADDRESS|MAIL_FROM_NAME)$`)
 var dbName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`)
 
 type operator struct {
+	project string
 	root    string
 	config  map[string]string
 	current bundle
@@ -136,7 +162,12 @@ func (o *operator) load() error {
 	if err = atomic(o.path(composeFile), template); err != nil {
 		return err
 	}
-	if err = atomic(o.path("host.yaml"), []byte(overlay)); err != nil {
+	project, host, err := o.hostConfig()
+	if err != nil {
+		return err
+	}
+	o.project = project
+	if err = atomic(o.path("host.yaml"), []byte(host)); err != nil {
 		return err
 	}
 	o.invoke = o.compose
@@ -157,7 +188,7 @@ func (o *operator) databases() ([]string, error) {
 	return []string{main, u.String()}, nil
 }
 func (o *operator) compose(m manifest, in io.Reader, out io.Writer, db string, args ...string) error {
-	cmd := exec.Command("docker", append([]string{"compose", "-p", "casino-go", "--env-file", "/dev/null", "-f", composeFile, "-f", "host.yaml", "--profile", "backup"}, args...)...)
+	cmd := exec.Command("docker", append([]string{"compose", "-p", o.project, "--env-file", "/dev/null", "-f", composeFile, "-f", "host.yaml", "--profile", "backup"}, args...)...)
 	cmd.Dir = o.root
 	cmd.Stdin = in
 	cmd.Stdout = out

@@ -201,3 +201,29 @@ func TestAgentScope(t *testing.T) {
 		t.Fatal("cancel")
 	}
 }
+
+func TestExistingNetwork(t *testing.T) {
+	o, _ := testOperator(t)
+	p, y, err := o.hostConfig()
+	if err != nil || p != "casino-go" || y != overlay {
+		t.Fatal("default changed")
+	}
+	o.config["CASINO_COMPOSE_PROJECT"] = "existing-go"
+	o.config["CASINO_EXTERNAL_NETWORK"] = "existing-go_candidate"
+	if _, _, err = o.hostConfig(); err == nil {
+		t.Fatal("missing IP")
+	}
+	o.config["CASINO_PLAYER_IPV4"] = "172.20.30.10"
+	p, y, err = o.hostConfig()
+	if err != nil || p != "existing-go" || !strings.Contains(y, "external: true") || !strings.Contains(y, "ipv4_address: 172.20.30.10") {
+		t.Fatal("existing deployment")
+	}
+	for _, k := range []string{"CASINO_COMPOSE_PROJECT", "CASINO_EXTERNAL_NETWORK", "CASINO_PLAYER_IPV4"} {
+		old := o.config[k]
+		o.config[k] = "bad\nname"
+		if _, _, err = o.hostConfig(); err == nil {
+			t.Error(k)
+		}
+		o.config[k] = old
+	}
+}

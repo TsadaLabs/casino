@@ -48,8 +48,8 @@ func TestIsolatedPayout(t *testing.T) {
 			{&cur, "SELECT id FROM currencies WHERE code='BTC'", nil},
 			{&target, "SELECT id FROM currencies WHERE is_default", nil},
 			{&wallet, "INSERT INTO wallets(user_id,currency_id) VALUES ($1,$2) RETURNING id", []any{&user, &cur}},
-			{&provider, "INSERT INTO providers(name,slug,type,is_active) VALUES ('Local','cpay','payment',true) RETURNING id", nil},
-			{&route, "INSERT INTO provider_currency_routes(provider_id,currency_id,provider_currency_code,network_code,cpay_currency_id) VALUES($1,$2,'BTC','BTC','local') RETURNING id", []any{&provider, &cur}},
+			{&provider, "UPDATE providers SET is_active=true WHERE slug='cpay' RETURNING id", nil},
+			{&route, "UPDATE provider_currency_routes SET is_active=true,cpay_currency_id='local' WHERE provider_id=$1 AND currency_id=$2 AND network_code='BTC' RETURNING id", []any{&provider, &cur}},
 		} {
 			if err := tx.QueryRow(ctx, step.sql, step.args...).Scan(step.out); err != nil {
 				return err

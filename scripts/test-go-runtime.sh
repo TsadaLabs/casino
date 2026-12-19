@@ -41,6 +41,26 @@ test "$(sql casino_slots_test "SELECT count(*) FROM pg_tables WHERE schemaname='
 echo 'PASS occupied schema refused'
 compose run --rm -T --no-deps go-install
 compose run --rm -T --no-deps go-install
+test "$(sql casino_main_test "SELECT count(*), count(*) FILTER (WHERE is_active) FROM providers")" = '8|0'
+test "$(sql casino_main_test "SELECT count(*), count(*) FILTER (WHERE is_active OR cpay_currency_id IS NOT NULL) FROM provider_currency_routes")" = '9|0'
+test "$(sql casino_main_test "SELECT count(*) FROM provider_credentials")" = 0
+# Recreate RC2's main schema in a disposable copy with a customized, one-way payment route.
+compose exec -T go-postgres createdb -U postgres -T casino_main_test upgrade_main_test
+sql upgrade_main_test "DELETE FROM casino_migrations WHERE filename='main_007.sql';
+ DELETE FROM provider_currency_routes;
+ DELETE FROM providers;
+ INSERT INTO providers(name,slug,type,is_active,config)
+ VALUES ('Custom','cpay','payment',true,'{\"custom\":true}'),('Other','dummy','catalog',false,NULL);
+ INSERT INTO provider_currency_routes(provider_id,currency_id,provider_currency_code,network_code,direction,is_active,cpay_currency_id)
+ SELECT p.id,c.id,'XBT','BTC','deposit',true,'local' FROM providers p,currencies c WHERE p.slug='cpay' AND c.code='BTC';"
+for attempt in 1 2; do
+  compose run --rm -T --no-deps -e 'CASINO_MIGRATE_DSN=postgres://postgres@go-postgres:5432/upgrade_main_test?sslmode=disable' go-install
+  test "$(sql upgrade_main_test "SELECT count(*), count(*) FILTER (WHERE is_active) FROM providers")" = '8|1'
+  test "$(sql upgrade_main_test "SELECT count(*) FROM providers WHERE slug='cpay' AND name='Custom' AND config->>'custom'='true' AND is_active")" = 1
+  test "$(sql upgrade_main_test "SELECT count(*), count(*) FILTER (WHERE is_active) FROM provider_currency_routes")" = '8|1'
+  test "$(sql upgrade_main_test "SELECT count(*) FROM provider_currency_routes WHERE direction='deposit' AND provider_currency_code='XBT' AND is_active AND cpay_currency_id='local'")" = 1
+done
+echo 'PASS disabled provider defaults and repeat upgrade with custom routes'
 for component in main slots; do
   compose exec -T go-postgres createdb -U postgres -T "casino_${component}_test" "contract_${component}_test"
 done

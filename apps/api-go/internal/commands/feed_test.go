@@ -61,7 +61,7 @@ func TestIsolatedFeeds(t *testing.T) {
 	opts := Options{GamingURL: srv.URL, SlotURL: srv.URL, GamingKey: "test", MerchantID: "local", MerchantKey: "local"}
 	_, e = SyncRates(ctx, main, srv.URL)
 	check(e)
-	_, e = main.Exec(ctx, "INSERT INTO providers(name,slug,type,is_active) VALUES ('Feed','gamingdbx','catalog',true),('Slot','slotegrator','game',true)")
+	_, e = main.Exec(ctx, "UPDATE providers SET is_active=true WHERE slug IN ('gamingdbx','slotegrator')")
 	check(e)
 	step := func(db *pgxpool.Pool, kind string, id int64, page int) {
 		t.Helper()

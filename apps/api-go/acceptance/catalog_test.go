@@ -52,7 +52,7 @@ func (s *suite) publicCatalog(t *testing.T) {
 	for _, p := range []string{"games?per_page=0", "games?per_page=101", "games?per_page=1.5", "games?search=" + strings.Repeat("x", 256), "bootstrap?audience=invalid", "banners?placement=home&locale=unrecognized"} {
 		s.request(t, "GET", "/api/public/"+p, "", nil, 422)
 	}
-	s.exec(t, `INSERT INTO providers(name,type,slug,is_active,config) VALUES ('Tag','tracking','google-tag',true,'{"google_tag":{"tag_id":"G-TEST123"},"private":"never-return"}')`)
+	s.exec(t, `UPDATE providers SET is_active=true,config='{"google_tag":{"tag_id":"G-TEST123"},"private":"never-return"}' WHERE slug='google-tag'`)
 	tag := func(locale string) any {
 		d := get("bootstrap?locale=" + locale)["data"].(object)
 		if strings.Contains(fmt.Sprint(d), "never-return") {
@@ -94,8 +94,8 @@ func (s *suite) playerAccess(t *testing.T) {
 	s.request(t, "GET", fmt.Sprintf("/api/player/wallets/%d/payment-options?direction=deposit", other), s.player, nil, 403)
 	s.request(t, "GET", opts, s.player, nil, 422)
 	s.request(t, "GET", opts+"?direction=unknown", s.player, nil, 422)
-	s.exec(t, `WITH p AS (INSERT INTO providers(name,display_name,type,slug,is_active,config) VALUES ('Test','Test payment','payment','dummy',true,'{"private":"never-return"}') RETURNING id)
- INSERT INTO provider_currency_routes(provider_id,currency_id,provider_currency_code,network_code) SELECT p.id,w.currency_id,'TEST','INTERNAL' FROM p,wallets w WHERE w.id=$1`, own)
+	s.exec(t, `UPDATE providers SET is_active=true,config='{"private":"never-return"}' WHERE slug='dummy'`)
+	s.exec(t, `UPDATE provider_currency_routes SET is_active=true WHERE provider_id=(SELECT id FROM providers WHERE slug='dummy') AND network_code='INTERNAL'`)
 	for _, direction := range []string{"deposit", "withdrawal"} {
 		data := s.request(t, "GET", opts+"?direction="+direction, s.player, nil, 200)["data"].(object)
 		providers := data["providers"].([]any)

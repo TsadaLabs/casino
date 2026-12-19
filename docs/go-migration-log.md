@@ -2,6 +2,16 @@
 
 [Current guide](go-runtime.md) · [Archived reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference)
 
+## RC3 provider defaults
+
+- Added `main_007.sql` without changing previous migration checksums. The release browser test checks all eight disabled providers in the admin panel. Fresh database checks cover nine disabled route templates and zero credentials.
+- Replayed an upgrade on an isolated copy with a customized CPAY provider, a one-way route and a conflicting non-payment slug. A second migration run preserved the configuration and counts. The full runtime, paired restore, operator and local release browser checks passed.
+
+## RC1 to RC2 deployment checkpoint
+
+- Migrated a manual RC1 installation to the host operator. Kept the Compose project, external database network and trusted player address using a locally built operator. Verified all six running application containers against the signed RC2 manifest.
+- Checked both database backup catalogs, HTTP health and the WebSocket handshake. Enabled the dashboard agent for the designated admin. Its stable release check returned `current`. Future release candidates still require an explicit version. Unattended updates remain off.
+
 ## Go-only branch checkpoint
 
 - Saved the pre-removal code, PHP tests and installer at `archive/laravel-reference`, commit `1c01e94`. Removed the backend, PHP-specific test infrastructure, Python installer and old publisher from the default tree. Earlier journal entries below describe historical commands.

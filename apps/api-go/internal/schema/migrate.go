@@ -19,7 +19,7 @@ import (
 var migrations embed.FS
 
 var files = map[string][]string{
-	"main":  {"main_001.sql", "main_002.sql", "shared_001.sql", "main_003.sql", "main_004.sql", "main_005.sql", "main_006.sql"},
+	"main":  {"main_001.sql", "main_002.sql", "shared_001.sql", "main_003.sql", "main_004.sql", "main_005.sql", "main_006.sql", "main_007.sql"},
 	"slots": {"slots_001.sql", "shared_001.sql", "slots_002.sql", "slots_003.sql"},
 }
 
