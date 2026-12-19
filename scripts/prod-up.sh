@@ -15,7 +15,7 @@ API_WORKER_SCALE="${API_WORKER_SCALE:-8}"
 
 COMPOSE_ARGS=(
   --env-file .env
-  -f docker-compose.yml
+  -f docker-compose.laravel.yml
   -f docker-compose.prod.yml
 )
 

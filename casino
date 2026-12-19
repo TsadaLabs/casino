@@ -266,8 +266,10 @@ def install_updater(args, target):
         atomic_write(target / "provider-retries", b"confirmed", 0o600)
     for name in ("releases.py", "deployment.py", "updater.py"):
         atomic_write(target / name, (ASSETS / name).read_bytes(), 0o600)
-    for name in ("docker-compose.yml", "docker-compose.prod.yml"):
-        atomic_write(target / name, (ASSETS.parent.parent / name).read_bytes(), 0o600)
+    # Stable installations retain their existing filenames and signed fingerprints.
+    repo = ASSETS.parent.parent
+    atomic_write(target / "docker-compose.yml", (repo / "docker-compose.laravel.yml").read_bytes(), 0o600)
+    atomic_write(target / "docker-compose.prod.yml", (repo / "docker-compose.prod.yml").read_bytes(), 0o600)
 
 
 def require_port(address, port, hint):

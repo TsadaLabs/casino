@@ -800,3 +800,9 @@ See the [runtime guide](go-runtime.md) for reproduction and recovery. All data a
 | tsada-go-admin | `sha256:d5688590d4ec5a60f8239699de8304c80c5c845d47e7b93928efd7ac0ef52e7a` |
 
 Evaluation remains limited to fresh, separate infrastructure and synthetic operations. Real provider acceptance, production readiness and managed upgrades remain open.
+
+## Local Compose defaults to Go
+
+- The default project starts PostgreSQL, Redis, one-shot migrations, the Go API, worker, scheduler and WebSocket server, both Nuxt clients and nginx. The PHP comparison runner is available through the test profile. The stable Laravel installer and publisher use the original base file under its new repository name, `docker-compose.laravel.yml`, retaining the existing on-host filename and checksum.
+- Tested the first start and a full stop/start in a disposable project. Fixed the PostgreSQL initialization script on noexec bind mounts. Verified the same ten services with implicit and explicit Compose files, 222 routes, public bootstrap, administrator authentication after restart, a single administrator, CORS preflight and HTTP 101 through nginx. Removed the disposable project and its volumes afterward.
+- The operator suite passed 23 tests. The release rehearsal passed with Chromium and both clients. The focused PHP/Go language comparison passed 2 tests and 15 assertions. No release, live host or provider changes.

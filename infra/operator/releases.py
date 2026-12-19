@@ -11,7 +11,13 @@ import urllib.request
 REPO = "TsadaLabs/casino"
 REGISTRY = "ghcr.io/tsadalabs"
 IMAGES = ("api", "frontend", "admin", "nginx")
-FILES = ("docker-compose.yml", "docker-compose.prod.yml", "app.yaml")
+# Installed names are part of the stable Laravel manifest format.
+SOURCES = {
+    "docker-compose.yml": "docker-compose.laravel.yml",
+    "docker-compose.prod.yml": "docker-compose.prod.yml",
+    "app.yaml": "infra/operator/app.yaml",
+}
+FILES = tuple(SOURCES)
 TAG = r"v(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})"
 DIGEST = r"sha256:[0-9a-f]{64}"
 
@@ -78,8 +84,7 @@ def publish(tag, minimum, digests):
     section = notes[1].split("\n", 1)[1].split("\n## ", 1)[0].strip()
     if not section:
         raise ValueError("Missing release notes")
-    files = {name: hashlib.sha256(Path("infra/operator/app.yaml" if name == "app.yaml" else name)
-                                  .read_bytes()).hexdigest() for name in FILES}
+    files = {name: hashlib.sha256(Path(path).read_bytes()).hexdigest() for name, path in SOURCES.items()}
     manifest = {"format": 1, "version": tag, "minimum": minimum, "notes": section, "compose": files,
                 "images": {name: (digests / name).read_text().strip() for name in IMAGES}}
     validate(manifest, tag)

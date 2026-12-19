@@ -2,7 +2,7 @@
 
 **[Live demo](https://tsadabet.com/) · [Platform overview](https://tsadalabs.com/products/open-source-casino) · [Documentation](https://tsadalabs.com/docs/casino) · [Releases](https://github.com/TsadaLabs/casino/releases)**
 
-TsadaLabs Casino is open-source online casino software you can host on your own infrastructure. The Nuxt player lobby and operator dashboard share a Laravel API backed by PostgreSQL. You can trace a withdrawal from the player’s request through the wallet ledger to the operator’s review.
+TsadaLabs Casino is open-source online casino software you can host on your own infrastructure. The Nuxt player lobby and operator dashboard use a PostgreSQL-backed API. Local Compose runs Go by default. The stable v0.2.2 distribution uses Laravel. You can trace a withdrawal from the player’s request through the wallet ledger to the operator’s review.
 
 [![TsadaBet desktop lobby with game search, categories and publishers](.github/images/player-lobby.png)](https://tsadabet.com/)
 
@@ -34,10 +34,13 @@ The rules engine is documented as an MVP. The dummy withdrawal handler simulates
 
 ## Architecture
 
-nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and to a Laravel 12 API running on PHP 8.4. The API owns authentication, wallet writes and provider callbacks. It uses PostgreSQL for platform data and a separate PostgreSQL connection for Slotegrator data. Supervisor runs Laravel queue workers. Laravel Reverb delivers WebSocket events to Laravel Echo clients. Compose also defines Redis. The default Laravel queue and cache stores use the database.
+Local development runs the Go API, worker, scheduler and WebSocket server from the [Go runtime](apps/api-go). A one-shot migration creates the schema before these services start. See [Run locally](#run-locally).
+
+In the stable Laravel distribution, nginx routes requests to two Nuxt 4 / Vue 3 applications running on Node 22 and to a Laravel 12 API running on PHP 8.4. The API owns authentication, wallet writes and provider callbacks. It uses PostgreSQL for platform data and a separate PostgreSQL connection for Slotegrator data. Supervisor runs Laravel queue workers. Laravel Reverb delivers WebSocket events to Laravel Echo clients. Compose also defines Redis. The default Laravel queue and cache stores use the database.
 
 | Directory | Contents |
 | --- | --- |
+| [apps/api-go](apps/api-go) | Default local API, background processes and database migrations |
 | [apps/api](apps/api) | HTTP routes, domain services, jobs, Eloquent models, migrations and PHPUnit tests |
 | [apps/frontend](apps/frontend) | Player application, including the public catalog and wallet UI |
 | [apps/admin](apps/admin) | Operator application for player management, payments and site configuration |
@@ -62,14 +65,14 @@ Inspect the schedule with `systemctl list-timers tsada-backup.timer` and the lat
 
 ### Use the prepared server with a release
 
-Run the following commands in a root shell from the directory of the selected release. Set its exact image tag. Keep the generated overlay last so nginx binds to loopback and all database clients join the operator network.
+Run the following commands in a root shell from the directory of the selected release. Set its exact image tag. When working in a v0.2.x checkout, use its original `docker-compose.yml` in place of `docker-compose.laravel.yml`. Keep the generated overlay last so nginx binds to loopback and all database clients join the operator network.
 
 ```bash
 set -e
 export IMAGE_TAG=v0.2.2
 dc() {
   docker compose -p tsada --env-file /srv/tsada/operator.env \
-    -f docker-compose.yml -f docker-compose.prod.yml -f /srv/tsada/setup/app.yaml "$@"
+    -f docker-compose.laravel.yml -f docker-compose.prod.yml -f /srv/tsada/setup/app.yaml "$@"
 }
 dc config --quiet
 dc pull api frontend admin nginx redis
@@ -115,47 +118,29 @@ For interrupted deployments, inspect the systemd journal and private update stat
 
 ## Run locally
 
-Use Docker Engine with Compose v2, Make, Bash, OpenSSL and a PostgreSQL server reachable from the containers. Run application tooling inside Docker. The development stack expects two existing databases. Only the isolated test profile starts PostgreSQL itself.
+Docker Compose v2 starts Go, both Nuxt development servers, nginx, PostgreSQL and Redis. Add the following hosts entry for local browser access.
 
-1. Clone or download the repository and open its root. Map the local hosts to the loopback address in your hosts file.
+```text
+127.0.0.1 app.tsadacasino.local admin.tsadacasino.local api.tsadacasino.local reverb.tsadacasino.local
+```
 
-   ```text
-   127.0.0.1 app.tsadacasino.local admin.tsadacasino.local api.tsadacasino.local reverb.tsadacasino.local
-   ```
+Run `make dev-up` or the equivalent Compose command.
 
-2. Create two empty development databases, for example `tsadacasino` and `tsadacasino_slotegrator`. Give the development role permission to create tables in each target schema. On Docker Desktop a host database is reachable via `host.docker.internal`. On Linux use a reachable host address for both connections.
+```bash
+docker compose up -d --build --wait
+```
 
-3. For a fresh checkout, create a private root `.env` with a unique encryption key. Run this once. Keep the existing key on upgrades because encrypted settings depend on it. Migrating encrypted data may be necessary before retiring an old shared development key.
+Open the [player site](http://app.tsadacasino.local:8080), [admin login](http://admin.tsadacasino.local:8080/login) or [API health check](http://api.tsadacasino.local:8080/up). Only nginx publishes a port, bound to loopback. Older root `.env` files may set a different `NGINX_HTTP_PORT`. Go uses dedicated local databases, independent of any previous Laravel database configuration.
 
-   ```bash
-   (umask 077; set -C; { cat .env.example; printf '\nAPP_KEY=base64:%s\n' "$(openssl rand -base64 32)"; } > .env)
-   ```
+On the first start, PostgreSQL provisions empty main and Slotegrator databases. The migration service creates the first administrator, then exits successfully. Its default email is `admin@example.test`. To choose another email, set `CASINO_ADMIN_EMAIL` before the first start. The generated password lives in the project's private bootstrap volume. On macOS, copy it without printing it.
 
-   Set `DB_HOST`, `DB_PORT`, `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` in that file. Set the corresponding `SLOTEGRATOR_DB_*` values, including `DATABASE`, `USERNAME` and `PASSWORD`. Align all browser URLs with the port nginx publishes. For the example domains and port 8080 use these entries, replacing any existing setting of the same name.
+```bash
+docker compose exec -T postgres cat /local/owner/admin-password | pbcopy
+```
 
-   ```dotenv
-   NGINX_HTTP_PORT=8080
-   APP_URL=http://api.tsadacasino.local:8080
-   NUXT_PUBLIC_API_BASE_URL=http://api.tsadacasino.local:8080
-   ADMIN_APP_URL=http://admin.tsadacasino.local:8080
-   FRONTEND_APP_URL=http://app.tsadacasino.local:8080
-   ```
+On other systems, replace `pbcopy` with a local clipboard utility. Change the initial password after login. Provider credentials and live payouts are disabled in this local stack. The `reverb` network alias points to Go for compatibility with the clients.
 
-4. Install the locked PHP dependencies into the API bind mount before starting the workers. The Nuxt containers install their own packages on startup.
-
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.override.yml build api
-   docker compose -f docker-compose.yml -f docker-compose.override.yml run --rm --no-deps api composer install
-   make dev-up
-   docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan migrate --seed
-   docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan admin:create admin@example.com
-   ```
-
-   Use your own administrator address. The command prompts for a password and preserves existing accounts. Seeding adds reference and demo data to the local installation.
-
-5. Open the [player site](http://app.tsadacasino.local:8080) or [admin dashboard](http://admin.tsadacasino.local:8080). The [API health endpoint](http://api.tsadacasino.local:8080/up) checks Laravel startup. Use `make dev-down` to stop the local stack, including its test services.
-
-The [root environment example](.env.example) and [Compose service definitions](docker-compose.yml) show which settings are passed to each container. Optional features have their own settings, including S3-compatible storage for admin uploads and provider credentials. Keep real credentials in private environment or provider settings. A production deployment needs explicit private `APP_KEY` and `REVERB_APP_SECRET` values. The local setup uses development defaults.
+Use `make dev-down` to stop the stack. Preserve the PostgreSQL data and credential volumes together. Restart with `make dev-up` to apply new migrations and rebuild changed code. The stable installer and `make prod-up` use [the legacy base file](docker-compose.laravel.yml) and the existing production overlay. For an isolated release installation, see the [Go release guide](docs/go-runtime.md).
 
 ## Tests and engineering guides
 
@@ -171,7 +156,11 @@ The admin app checks saved sessions with `GET /api/admin/me` before rendering pr
 docker compose -f docker-compose.yml -f docker-compose.override.yml exec admin node --experimental-strip-types --test tests/admin-session.test.mjs
 ```
 
-Run API tests through the isolated test wrapper.
+For Laravel comparisons, install the PHP dependencies once inside the isolated test container and use the guarded API test wrapper.
+
+```bash
+docker compose --profile test run --rm --no-deps api-test composer install --no-interaction --prefer-dist
+```
 
 ```bash
 ./scripts/test-safe.sh

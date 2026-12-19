@@ -37,10 +37,10 @@ class UpdateTest(unittest.TestCase):
 
     def test_signed_manifest_roundtrip_and_tampering(self):
         for name in releases.FILES:
-            shutil.copy(REPO / ("infra/operator/app.yaml" if name == "app.yaml" else name), self.setup / name)
+            shutil.copy(REPO / releases.SOURCES[name], self.setup / name)
         (self.root / "infra/operator").mkdir(parents=True)
         for name in releases.FILES:
-            shutil.copy(self.setup / name, self.root / ("infra/operator/app.yaml" if name == "app.yaml" else name))
+            shutil.copy(self.setup / name, self.root / releases.SOURCES[name])
         (self.root / "CHANGELOG.md").write_text("# Log\n## v0\n## 0.10.0 - 2026-01-01\n\nNew release\n## Previous\n")
         for name, digest in self.release["images"].items():
             (self.root / name).write_text(digest)
@@ -82,7 +82,7 @@ class UpdateTest(unittest.TestCase):
                    POSTGRES_DB="platform", SLOTEGRATOR_DB_DATABASE="provider", DB_HOST="postgres")
         overlay = self.root / "overlay.json"
         overlay.write_text(deployment.overlay(self.release["images"]))
-        args = ["docker", "compose", "-p", "tsada", "-f", REPO / "docker-compose.yml",
+        args = ["docker", "compose", "-p", "tsada", "-f", REPO / "docker-compose.laravel.yml",
                 "-f", REPO / "docker-compose.prod.yml", "-f", REPO / "infra/operator/app.yaml",
                 "-f", overlay, "config", "--format", "json"]
         config = json.loads(subprocess.run(args, check=True, capture_output=True, env=env).stdout)["services"]

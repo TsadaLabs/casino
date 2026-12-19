@@ -21,27 +21,21 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml
 
 ## Service mapping
 
-- API (Laravel): `api`
+- Go backend: `api`, `worker`, `scheduler`, `websocket`, `migrate`
 - Frontend (Nuxt): `frontend`
 - Admin (Nuxt): `admin`
 - Test API (isolated profile): `api-test`
 
 ## Required command patterns
 
-### API (Laravel)
+### Go API
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan <command>
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api composer <command>
+docker compose -f docker-compose.yml -f docker-compose.override.yml exec api casino api -list-routes
+docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test run --rm --no-deps api-go-test go test -mod=readonly ./...
 ```
 
-Examples:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan migrate
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan make:migration add_field_to_table
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api composer dump-autoload
-```
+The stable Laravel installer uses `docker-compose.laravel.yml`. Use the `test` profile for PHP comparisons.
 
 ### Frontend/Admin
 
@@ -80,15 +74,7 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php
 
 ## Migrations policy
 
-- Run Laravel migrations in `api` container.
-- `migrate:fresh` requires all configured databases to exist (including `SLOTEGRATOR_DB_DATABASE`) and have create privileges on schema.
-
-Examples:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan migrate
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan migrate:fresh
-```
+Local Go startup applies embedded migrations to the project's two PostgreSQL databases before any Go service starts. Keep the data and credential volumes together. Test Laravel migrations through the guarded PHP wrapper on disposable databases.
 
 ## If container is not running
 
@@ -101,7 +87,7 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml up -d --buil
 For test profile:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test up -d
+docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test up -d api-test postgres-test
 ```
 
 ## Safety checks before running commands

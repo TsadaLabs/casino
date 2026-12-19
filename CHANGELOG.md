@@ -4,6 +4,10 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+### Changed
+
+- Local Docker Compose and `make dev-up` now start Go with automatic migrations, dedicated PostgreSQL databases and Redis. The stable Laravel installer uses an explicit legacy base file. Existing databases and signed releases stay unchanged.
+
 ## 0.3.0-rc.1 - 2026-12-16
 
 ### Go release candidate

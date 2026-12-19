@@ -4,11 +4,12 @@
 
 | Path | Responsibility |
 | --- | --- |
+| [apps/api-go](apps/api-go) | Default local API, scheduler, workers, WebSocket service and embedded database migrations. |
 | [apps/api](apps/api) | Laravel 12 / PHP 8.4. Routes in `routes/api.php` load the admin, player, public, hooks and internal groups. Controllers handle HTTP, Eloquent models persist records, and services implement domain operations. Jobs and events handle queued work and broadcasts. |
 | [Financial services](apps/api/app/Services) | `LedgerService`, deposit and withdrawal services, Cpay and Slotegrator handlers. Follow each call through its job, transaction and event before changing it. |
 | [Rules](apps/api/app/Support/Rules) | Condition validation, evaluation and event-driven rule execution. Check the rule execution history and deduplication behavior when editing outcomes. |
 | [Player app](apps/frontend) and [admin app](apps/admin) | Separate Nuxt 4 / Vue 3 applications with Node 22, Tailwind, Laravel Echo and Pusher clients. Use existing pages, components and composables. |
-| [Container builds](docker) and [proxy](infra/nginx) | nginx routes the API, player, admin and Reverb hostnames. The API worker runs Supervisor. Main and Slotegrator PostgreSQL connections are distinct. Redis is a separate service. |
+| [Container builds](docker) and [proxy](infra/nginx) | nginx routes the API, player, admin and WebSocket hostnames. The local Reverb alias points to Go. The stable Laravel worker runs Supervisor. Main and Slotegrator PostgreSQL connections are distinct. Redis is a separate service. |
 
 ## Local commands
 
@@ -17,8 +18,8 @@ Run all PHP, Composer, Node, npm and test commands inside the correct container.
 ```bash
 make dev-up
 docker compose -f docker-compose.yml -f docker-compose.override.yml ps
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan route:list
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api composer validate
+docker compose -f docker-compose.yml -f docker-compose.override.yml exec api casino api -list-routes
+docker compose -f docker-compose.yml -f docker-compose.override.yml --profile test run --rm --no-deps api-test composer validate
 docker compose -f docker-compose.yml -f docker-compose.override.yml exec frontend npm run build
 docker compose -f docker-compose.yml -f docker-compose.override.yml exec admin npm run build
 make dev-down
@@ -38,10 +39,10 @@ For API tests, `./scripts/test-safe.sh` starts `api-test` and `postgres-test` an
 
 Use the established route group, request validation, resource shape, pagination and error codes. Match existing Sanctum guards, admin middleware, player ownership checks, internal-token verification and provider-specific callback authentication. Never bypass authentication or authorization. Preserve rate limits, country availability, responsible gambling and compliance controls. Redact secrets and personal or payment data from logs, tests, screenshots and issues.
 
-Create a new Laravel migration for existing installations. Select the correct main or Slotegrator connection. Spatie settings migrations live in `apps/api/database/settings`. Apply migrations only to the intended local database using the command below. A fresh rebuild drops tables and requires both databases and schema permissions. Use it only for explicitly disposable data.
+Local Go migrations run automatically on startup. Create a new Laravel migration for existing Laravel installations. Select the correct main or Slotegrator connection. Spatie settings migrations live in `apps/api/database/settings`. Use the guarded test wrapper below to exercise Laravel migrations only on the isolated test databases. A fresh rebuild drops tables and requires both databases and schema permissions. Use it only for explicitly disposable data.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.override.yml exec api php artisan migrate
+./scripts/test-safe.sh
 ```
 
 Check existing records and queued jobs against old and new representations. Preserve audit records through migrations. Specify rollback or recovery steps and identify any irreversible operation.
