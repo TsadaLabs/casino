@@ -82,29 +82,37 @@ func (api catalog) games(w http.ResponseWriter, r *http.Request) {
 	api.list(w, r, p, sql, "g.id")
 }
 
+// A new import creates disabled games. Keep its empty collections out of public navigation.
+const visibleCategory = `(c.gamingdbx_code IS NULL OR EXISTS (
+ SELECT 1 FROM category_game cg JOIN games active ON active.id=cg.game_id
+ WHERE cg.category_id=c.id AND active.is_active))`
+const visiblePublisher = `(NOT EXISTS (
+ SELECT 1 FROM gamingdbx_studios s WHERE s.publisher_id=p.id AND s.is_publisher_managed)
+ OR EXISTS (SELECT 1 FROM games active WHERE active.publisher_id=p.id AND active.is_active))`
+
 func (api catalog) registerCollections(mux *routeMux) {
 	for _, collection := range []struct {
 		path, model, selectSQL, idColumn, gameFilter, gameKey string
 	}{
-		{"categories", "Category", "SELECT " + categoryFields + " FROM categories c", "c.id",
+		{"categories", "Category", "SELECT " + categoryFields + " FROM categories c WHERE " + visibleCategory, "c.id",
 			" AND EXISTS (SELECT 1 FROM category_game cg WHERE cg.game_id=g.id AND cg.category_id=$3)", "games.id"},
-		{"publishers", "Publisher", "SELECT " + publisherFields + " FROM publishers p", "p.id",
+		{"publishers", "Publisher", "SELECT " + publisherFields + " FROM publishers p WHERE " + visiblePublisher, "p.id",
 			" AND g.publisher_id=$3", "id"},
 	} {
 		route := "GET /api/public/" + collection.path
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			p, ok := parsePage(w, r, 12, "id")
 			if ok {
-				api.list(w, r, p, collection.selectSQL+" WHERE true", collection.idColumn)
+				api.list(w, r, p, collection.selectSQL, collection.idColumn)
 			}
 		})
-		mux.HandleFunc(route+"/{slug}", api.show(collection.model, collection.selectSQL+" WHERE slug=$1"))
+		mux.HandleFunc(route+"/{slug}", api.show(collection.model, collection.selectSQL+" AND slug=$1"))
 		mux.HandleFunc(route+"/{slug}/games", func(w http.ResponseWriter, r *http.Request) {
 			p, ok := parsePage(w, r, 24, collection.gameKey)
 			if !ok {
 				return
 			}
-			rows, err := api.query(r.Context(), collection.selectSQL+" WHERE slug=$1", r.PathValue("slug"))
+			rows, err := api.query(r.Context(), collection.selectSQL+" AND slug=$1", r.PathValue("slug"))
 			if err != nil {
 				failure(w, err)
 				return

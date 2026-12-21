@@ -57,7 +57,7 @@ onMounted(async () => {
   <GamesSectionLayout>
     <section class="rounded-xl border border-zinc-800 bg-zinc-900">
       <header class="flex items-center justify-between gap-4 border-b border-zinc-800 p-6">
-        <h2 class="text-lg font-semibold text-white">Publishers</h2>
+        <h2 class="text-lg font-semibold text-white">Studios</h2>
 
         <button
           type="button"
@@ -70,7 +70,7 @@ onMounted(async () => {
       </header>
 
       <div v-if="isLoading" class="p-6 text-sm text-zinc-400">
-        Loading publishers...
+        Loading studios...
       </div>
 
       <div v-else-if="errorMessage" class="p-6">
@@ -80,7 +80,7 @@ onMounted(async () => {
       </div>
 
       <div v-else-if="publishers.length === 0" class="p-6 text-sm text-zinc-400">
-        No publishers found.
+        No studios found.
       </div>
 
       <div v-else class="overflow-x-auto">
@@ -91,7 +91,7 @@ onMounted(async () => {
               <th class="px-4 py-3 font-medium">Name</th>
               <th class="px-4 py-3 font-medium">Slug</th>
               <th class="px-4 py-3 font-medium">Games Count</th>
-              <th class="px-4 py-3 font-medium">Image URL</th>
+              <th class="px-4 py-3 font-medium">Logo</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-zinc-800 text-zinc-100">
@@ -107,8 +107,9 @@ onMounted(async () => {
               </td>
               <td class="px-4 py-3">{{ publisher.slug }}</td>
               <td class="px-4 py-3">{{ publisher.games_count ?? 0 }}</td>
-              <td class="max-w-xl truncate px-4 py-3" :title="publisher.image_url ?? undefined">
-                {{ publisher.image_url || '-' }}
+              <td class="px-4 py-3">
+                <img v-if="publisher.image_url" :src="publisher.image_url" :alt="publisher.name" class="h-9 w-24 object-contain" loading="lazy">
+                <span v-else>—</span>
               </td>
             </tr>
           </tbody>

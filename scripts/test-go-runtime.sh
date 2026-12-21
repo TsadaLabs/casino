@@ -100,8 +100,13 @@ if compose run --rm -T --no-deps -e CASINO_READ_DSN= go-api; then
   exit 1
 fi
 compose run --rm -T --no-deps --entrypoint /payments go-check -test.v -test.run '^TestIsolated(Payout|Feeds|Identity)$'
+# The feed fixture leaves an enabled provider with a committed cursor.
+catalog_runs="$(sql casino_main_test 'SELECT count(*) FROM catalog_sync_runs')"
 compose up -d --wait --no-deps go-api go-ws go-worker go-scheduler
 compose run --rm -T --no-deps go-check
+test "$(sql casino_main_test 'SELECT count(*) FROM catalog_sync_runs')" = "$catalog_runs"
+test "$(sql casino_main_test "SELECT count(*) FROM scheduler_runs WHERE task='catalog'")" = 0
+echo 'PASS scheduler left catalog synchronization manual'
 # A stopped worker cannot consume the test event before its stream disappears.
 compose stop -t 3 go-worker
 sql casino_main_test "BEGIN;

@@ -173,10 +173,6 @@ func Run(ctx context.Context, mode string) error {
 		}
 	}
 	if mode == "scheduler" {
-		a.feeds.GamingURL, err = commands.ProviderURL(os.Getenv("CASINO_GAMINGDBX_URL"))
-		if err != nil {
-			return &failure{"GamingDBX endpoint", err}
-		}
 		return a.schedule(ctx)
 	}
 

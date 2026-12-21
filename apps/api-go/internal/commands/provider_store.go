@@ -125,7 +125,7 @@ func (o *Options) allowsBase(slug, base string) bool {
 	}
 	switch slug {
 	case "gamingdbx":
-		return base == "https://api.gamingdbx.com/v1/catalog"
+		return base == "https://api.gamingdbx.com/v1/catalog" || base == "https://api.gamingdbx.com/v2/catalog"
 	case "cpay":
 		return base == "https://api.cpay.world"
 	}

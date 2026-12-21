@@ -40,12 +40,12 @@ func TestIsolatedFeeds(t *testing.T) {
 			if r.Header.Get("Authorization") != "Bearer test" {
 				t.Error("missing environment fallback")
 			}
-			fmt.Fprint(w, `{"data":{"snapshot_cursor":"s"}}`)
+			fmt.Fprint(w, `{"data":{"snapshot_cursor":"s","games_count":1,"studios_count":1}}`)
 		case "/studios":
 			if r.Header.Get("Authorization") != "Bearer test" {
 				t.Error("manifest and studios must use the same snapshot")
 			}
-			fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000001","name":"Studio","slug":"studio"}]}`)
+			fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000001","name":"Studio","slug":"studio","logo_url":"https://cdn.test/studio.svg","about":"Studio profile","social_links":{"x":null}}]}`)
 		case "/games":
 			if r.Header.Get("X-Sign") == "" && r.Header.Get("Authorization") != "Bearer rotated" {
 				t.Error("worker did not reload rotated key between pages")
@@ -53,9 +53,16 @@ func TestIsolatedFeeds(t *testing.T) {
 			if r.Header.Get("X-Sign") != "" {
 				fmt.Fprint(w, `{"items":[{"uuid":"test-game","name":"Card","provider":"Studio"}],"_meta":{"currentPage":1,"totalCount":1,"pageCount":1}}`)
 			} else {
-				fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000002","studio_uuid":"00000000-0000-4000-8000-000000000001","name":"Card","slug":"card"}]}`)
+				fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000002","studio_uuid":"00000000-0000-4000-8000-000000000001","name":"Card","slug":"card","description":"Imported game","game_type":"slot","covers":{"2:3":{"url":"https://cdn.test/cover.webp","variants":[{"width":300,"height":450,"url":"https://cdn.test/small.webp"}]},"1:1":{"url":"https://cdn.test/square.webp"}}}]}`)
 			}
 		case "/changes":
+			if r.URL.Query().Get("cursor") == "c" {
+				fmt.Fprint(w, `{"data":[],"meta":{"next_cursor":"d","has_more":false}}`)
+				return
+			}
+			if r.URL.Query().Get("cursor") != "s" {
+				t.Error("wrong snapshot cursor")
+			}
 			if r.Header.Get("Authorization") != "Bearer rotated" {
 				t.Error("wrong credential on changes page")
 			}
@@ -76,7 +83,7 @@ func TestIsolatedFeeds(t *testing.T) {
 	opts := Options{ProviderCipher: cipher, GamingURL: srv.URL, SlotURL: srv.URL, GamingKey: "test", MerchantID: "local", MerchantKey: "local"}
 	_, e = SyncRates(ctx, main, srv.URL)
 	check(e)
-	_, e = main.Exec(ctx, "UPDATE providers SET is_active=true WHERE slug IN ('gamingdbx','slotegrator')")
+	_, e = main.Exec(ctx, "UPDATE providers SET is_active=true WHERE slug='gamingdbx'")
 	check(e)
 	step := func(db *pgxpool.Pool, kind string, id int64, page int) {
 		t.Helper()
@@ -102,6 +109,11 @@ func TestIsolatedFeeds(t *testing.T) {
 		for i := 1; i <= 3; i++ {
 			step(main, "catalog", id, i)
 			if i == 1 {
+				var first bool
+				check(main.QueryRow(ctx, `SELECT total_items=2 AND processed_items=1 AND status='running' FROM catalog_sync_runs WHERE id=$1`, id).Scan(&first))
+				if !first {
+					t.Fatal("incorrect initial progress")
+				}
 				p := providerSettings{id: providerID, slug: "gamingdbx", base: srv.URL, secret: "rotated"}
 				_, e = main.Exec(ctx, `UPDATE providers SET config=json_build_object('gamingdbx',json_build_object('base_url',$1::text)) WHERE id=$2`, srv.URL, providerID)
 				check(e)
@@ -112,6 +124,18 @@ func TestIsolatedFeeds(t *testing.T) {
 		_, e = main.Exec(ctx, "DELETE FROM provider_credentials WHERE provider_id=$1", providerID)
 		check(e)
 	}
+	checkCatalogImport(t, main, id)
+	check(main.QueryRow(ctx, `INSERT INTO catalog_sync_runs(provider_id,status,mode) VALUES($1,'queued','incremental') RETURNING id`, providerID).Scan(&id))
+	_, e = main.Exec(ctx, "INSERT INTO catalog_jobs VALUES($1)", id)
+	check(e)
+	step(main, "catalog", id, 1)
+	var resumed bool
+	check(main.QueryRow(ctx, `SELECT committed_cursor='d' AND status='completed' AND meta->>'full_import_done'='true' FROM catalog_sync_runs WHERE id=$1`, id).Scan(&resumed))
+	if !resumed {
+		t.Fatal("incremental run lost the full import")
+	}
+	_, e = main.Exec(ctx, "UPDATE providers SET is_active=true WHERE slug='slotegrator'")
+	check(e)
 	for _, resource := range []string{"games", "games", "tags", "catalog-link", "validation", "tags"} {
 		check(slots.QueryRow(ctx, `INSERT INTO slotegrator_sync_runs(status,resource,meta) VALUES('queued',$1,'{}') RETURNING id`, resource).Scan(&id))
 		_, e = slots.Exec(ctx, "INSERT INTO slot_sync_jobs VALUES($1,$2)", id, resource)

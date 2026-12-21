@@ -4,6 +4,19 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-21
+
+### Manual GamingDBX catalog import
+
+- Use **Games → Catalog sync** to preview the catalog and import studios, logos, games, cover variants, descriptions and categories. New games stay disabled and need no launch aggregator.
+- Run **Sync changes** on demand. The scheduler no longer starts catalog imports. Existing runs and their queued pages can finish.
+- Fixed deletion events, progress tracking and repeated imports. Local primary images and manual category assignments are preserved.
+
+### Upgrade notes
+
+- Operator-managed Go installations can upgrade with the existing v0.3.1 operator. Back up both databases before applying the main database migration `main_009.sql`.
+- Run one full import to fill missing metadata on earlier imports. See the [catalog guide](https://github.com/TsadaLabs/casino/blob/v0.4.0/docs/go-runtime.md#build-a-catalog-from-gamingdbx).
+
 ## 0.3.1 - 2026-12-21
 
 ### Provider settings

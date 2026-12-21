@@ -126,7 +126,7 @@ func (res catalogResource) validate(ctx context.Context, tx pgx.Tx, id int64, in
 			if !ok {
 				return nil, bad("must be a string")
 			}
-			max := map[string]int{"key": 191, "label": 255, "name": 255, "slug": 255, "image_url": 2048, "website_url": 2048, "logo_background_color": 32, "game_type": 64}[key]
+			max := map[string]int{"key": 191, "label": 255, "name": 255, "slug": 255, "image_url": 2048, "website_url": 2048, "logo_background_color": 32, "game_type": 100}[key]
 			if res.table == "casino_ranks" {
 				max = map[string]int{"code": 64, "name": 128, "avatar_path": 512}[key]
 			}

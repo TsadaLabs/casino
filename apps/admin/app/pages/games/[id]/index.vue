@@ -25,6 +25,8 @@ type Game = {
   name: string
   slug: string
   image_url: string | null
+  game_type: string | null
+  description: string | null
   images?: GameImage[]
   publisher?: Publisher
   categories?: Category[]
@@ -166,12 +168,20 @@ watch(
             <dd class="mt-1 text-zinc-100">{{ game.slug }}</dd>
           </div>
           <div>
-            <dt class="text-zinc-400">Publisher</dt>
+            <dt class="text-zinc-400">Studio</dt>
             <dd class="mt-1 text-zinc-100">{{ game.publisher?.name ?? '-' }}</dd>
           </div>
-          <div class="sm:col-span-2">
+          <div>
+            <dt class="text-zinc-400">Game type</dt>
+            <dd class="mt-1 text-zinc-100">{{ game.game_type || '-' }}</dd>
+          </div>
+          <div>
             <dt class="text-zinc-400">Categories</dt>
             <dd class="mt-1 text-zinc-100">{{ (game.categories ?? []).map(category => category.name).join(', ') || '-' }}</dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-zinc-400">Description</dt>
+            <dd class="mt-1 whitespace-pre-line break-words text-zinc-100">{{ game.description || '-' }}</dd>
           </div>
           <div class="sm:col-span-2">
             <dt class="text-zinc-400">Currencies</dt>

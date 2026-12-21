@@ -186,7 +186,7 @@ onMounted(async () => {
           <input
             v-model="search"
             type="search"
-            placeholder="Search by ID, name, category, publisher"
+            placeholder="Search by ID, name, category, studio"
             class="w-72 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
             :disabled="isLoading"
             @keyup.enter="searchGames"
@@ -238,7 +238,14 @@ onMounted(async () => {
       </div>
 
       <div v-else-if="games.length === 0" class="p-6 text-sm text-zinc-400">
-        No games found.
+        <template v-if="search.trim()">No games found.</template>
+        <template v-else>
+          <h3 class="font-medium text-white">Build your game catalog</h3>
+          <p class="mt-1">Import games, artwork, categories and studios from GamingDBX. New games stay disabled.</p>
+          <NuxtLink to="/games/catalog" class="mt-4 inline-block rounded-md bg-amber-500 px-4 py-2 font-medium text-zinc-950 hover:bg-amber-400">
+            Import from GamingDBX
+          </NuxtLink>
+        </template>
       </div>
 
       <div v-else class="overflow-x-auto">
@@ -248,7 +255,7 @@ onMounted(async () => {
               <th class="px-4 py-3 font-medium">ID</th>
               <th class="px-4 py-3 font-medium">Name</th>
               <th class="px-4 py-3 font-medium">Slug</th>
-              <th class="px-4 py-3 font-medium">Publisher</th>
+              <th class="px-4 py-3 font-medium">Studio</th>
               <th class="px-4 py-3 font-medium">Categories</th>
               <th class="px-4 py-3 font-medium">Status</th>
               <th class="px-4 py-3 font-medium">Image</th>

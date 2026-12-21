@@ -3,22 +3,54 @@ package commands
 import (
 	"context"
 	"encoding/json"
-	"github.com/jackc/pgx/v5"
+	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
+// Keep artwork-heavy pages below the provider response size limit.
+const catalogPageSize = 50
+
+func catalogInt(value any) int {
+	n, err := strconv.ParseInt(fmt.Sprint(value), 10, 32)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return int(n)
+}
+
+type catalogProgress struct {
+	FullImportDone    bool   `json:"full_import_done"`
+	Resource          string `json:"resource"`
+	Cursor            string `json:"cursor"`
+	Pages             int    `json:"pages"`
+	Studios           int    `json:"manifest_studios"`
+	Games             int    `json:"manifest_games"`
+	CatalogStudios    int    `json:"catalog_studios"`
+	CatalogGames      int    `json:"catalog_games"`
+	CatalogCategories int    `json:"catalog_categories"`
+	WithCovers        int    `json:"with_covers"`
+	Uncategorized     int    `json:"uncategorized"`
+	Created           int    `json:"created_games"`
+	Matched           int    `json:"matched_games"`
+}
+
 func (o Options) catalogPage(ctx context.Context, tx pgx.Tx, id int64, page int) error {
-	var resource, cursor, snapshot, mode string
+	var snapshot, mode string
+	var progress catalogProgress
 	if o.GamingKey == "" || o.GamingURL == "" {
 		return invalidPage
 	}
-	err := tx.QueryRow(ctx, `SELECT coalesce(r.meta->>'resource',''),coalesce(r.meta->>'cursor',''),coalesce(snapshot_cursor,''),mode
- FROM catalog_sync_runs r JOIN providers p ON p.id=r.provider_id WHERE r.id=$1 AND p.is_active AND p.slug='gamingdbx'`, id).Scan(&resource, &cursor, &snapshot, &mode)
+	err := tx.QueryRow(ctx, `SELECT coalesce(r.meta,'{}'::jsonb),coalesce(snapshot_cursor,''),mode
+ FROM catalog_sync_runs r JOIN providers p ON p.id=r.provider_id WHERE r.id=$1 AND p.is_active AND p.slug='gamingdbx'`, id).Scan(&progress, &snapshot, &mode)
 	if err != nil {
 		return err
 	}
 	headers := map[string]string{"Authorization": "Bearer " + o.GamingKey}
+	resource, cursor := progress.Resource, progress.Cursor
 	if page == 1 {
 		if mode == "full" {
 			var obj fields
@@ -32,10 +64,12 @@ func (o Options) catalogPage(ctx context.Context, tx pgx.Tx, id int64, page int)
 			if snapshot == "" {
 				return invalidPage
 			}
+			progress.Studios = catalogInt(obj["studios_count"])
+			progress.Games = catalogInt(obj["games_count"])
 			resource = "studios"
 		} else {
 			resource = "changes"
-			if err = tx.QueryRow(ctx, `SELECT committed_cursor FROM catalog_sync_runs WHERE provider_id=(SELECT provider_id FROM catalog_sync_runs WHERE id=$1) AND status='completed' AND committed_cursor IS NOT NULL ORDER BY id DESC LIMIT 1`, id).Scan(&cursor); err != nil {
+			if err = tx.QueryRow(ctx, `SELECT committed_cursor,coalesce(meta->>'full_import_done'='true',false) FROM catalog_sync_runs WHERE provider_id=(SELECT provider_id FROM catalog_sync_runs WHERE id=$1) AND status='completed' AND committed_cursor IS NOT NULL ORDER BY id DESC LIMIT 1`, id).Scan(&cursor, &progress.FullImportDone); err != nil {
 				return err
 			}
 		}
@@ -43,7 +77,7 @@ func (o Options) catalogPage(ctx context.Context, tx pgx.Tx, id int64, page int)
 	if resource != "studios" && resource != "games" && resource != "changes" {
 		return invalidPage
 	}
-	q := url.Values{"limit": {"250"}}
+	q := url.Values{"limit": {strconv.Itoa(catalogPageSize)}}
 	if cursor != "" {
 		q.Set("cursor", cursor)
 	}
@@ -61,7 +95,7 @@ func (o Options) catalogPage(ctx context.Context, tx pgx.Tx, id int64, page int)
 		return invalidPage
 	}
 	for _, item := range result.Data {
-		if err = applyCatalogItem(ctx, tx, id, resource, item); err != nil {
+		if err = applyCatalogItem(ctx, tx, id, resource, item, &progress); err != nil {
 			return err
 		}
 	}
@@ -77,6 +111,27 @@ func (o Options) catalogPage(ctx context.Context, tx pgx.Tx, id int64, page int)
 			resource, cursor = "changes", snapshot
 		case "changes":
 			status = "completed"
+			if mode == "full" {
+				// Only a finished snapshot can retire missing source entries. Local games
+				// and their activation settings remain under the operator's control.
+				for _, table := range []string{"gamingdbx_games", "gamingdbx_studios"} {
+					if _, err = tx.Exec(ctx, "UPDATE "+table+" SET is_active=false,tombstoned_at=now(),updated_at=now() WHERE is_active AND last_seen_run_id IS DISTINCT FROM $1", id); err != nil {
+						return err
+					}
+				}
+				progress.FullImportDone = true
+			}
+			err = tx.QueryRow(ctx, `WITH synced AS (
+ SELECT DISTINCT d.game_id FROM gamingdbx_games d JOIN gamingdbx_studios s ON s.uuid=d.studio_uuid
+ WHERE d.is_active AND s.is_active AND d.game_id IS NOT NULL)
+ SELECT (SELECT count(DISTINCT publisher_id) FROM gamingdbx_studios WHERE is_active),
+ (SELECT count(*) FROM synced),
+ (SELECT count(DISTINCT cg.category_id) FROM category_game cg JOIN synced USING(game_id) JOIN categories c ON c.id=cg.category_id WHERE c.gamingdbx_code IS NOT NULL),
+ (SELECT count(DISTINCT i.imageable_id) FROM images i JOIN synced ON synced.game_id=i.imageable_id WHERE i.imageable_type='App\Models\Game' AND i.is_primary),
+ (SELECT count(*) FROM synced s WHERE NOT EXISTS(SELECT 1 FROM category_game cg WHERE cg.game_id=s.game_id))`).Scan(&progress.CatalogStudios, &progress.CatalogGames, &progress.CatalogCategories, &progress.WithCovers, &progress.Uncategorized)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if status == "running" {
@@ -84,12 +139,14 @@ func (o Options) catalogPage(ctx context.Context, tx pgx.Tx, id int64, page int)
 			return err
 		}
 	}
-	meta, _ := json.Marshal(fields{"resource": resource, "cursor": cursor, "pages": page})
-	_, err = tx.Exec(ctx, `UPDATE catalog_sync_runs SET status=$2::text,processed_items=processed_items+$3,total_items=processed_items+$3,meta=$4::jsonb,snapshot_cursor=nullif($5,''),
- committed_cursor=CASE WHEN $2='completed' THEN $6::text END,started_at=coalesce(started_at,now()),finished_at=CASE WHEN $2='completed' THEN now() END,heartbeat_at=now(),updated_at=now() WHERE id=$1`, id, status, len(result.Data), string(meta), snapshot, cursor)
+	progress.Resource, progress.Cursor, progress.Pages = resource, cursor, page
+	meta, _ := json.Marshal(progress)
+	_, err = tx.Exec(ctx, `UPDATE catalog_sync_runs SET status=$2::text,processed_items=processed_items+$3,per_page=$7,total_items=CASE WHEN $2='completed' THEN processed_items+$3 ELSE $8 END,meta=$4::jsonb,snapshot_cursor=nullif($5,''),
+ committed_cursor=CASE WHEN $2='completed' THEN $6::text END,started_at=coalesce(started_at,now()),finished_at=CASE WHEN $2='completed' THEN now() END,heartbeat_at=now(),updated_at=now() WHERE id=$1`, id, status, len(result.Data), string(meta), snapshot, cursor, catalogPageSize, progress.Studios+progress.Games)
 	return err
 }
-func applyCatalogItem(ctx context.Context, tx pgx.Tx, run int64, resource string, row fields) error {
+
+func applyCatalogItem(ctx context.Context, tx pgx.Tx, run int64, resource string, row fields, progress *catalogProgress) error {
 	if resource == "changes" {
 		typ := strings.ToLower(fieldText(row, "type"))
 		resource = strings.TrimSuffix(strings.ToLower(fieldText(row, "resource_type", "entity_type")), "s")
@@ -119,9 +176,12 @@ func applyCatalogItem(ctx context.Context, tx pgx.Tx, run int64, resource string
 			}
 		}
 		if action == "delete" {
-			uuid := fieldText(row, "uuid")
+			uuid := fieldText(row, "resource_uuid", "uuid")
 			if uuid == "" {
 				uuid = fieldText(data, "uuid")
+			}
+			if uuid == "" {
+				return invalidPage
 			}
 			_, err := tx.Exec(ctx, "UPDATE gamingdbx_"+resource+"s SET is_active=false,tombstoned_at=now(),updated_at=now() WHERE uuid=$1::uuid", uuid)
 			return err
@@ -135,45 +195,11 @@ func applyCatalogItem(ctx context.Context, tx pgx.Tx, run int64, resource string
 	if uuid == "" || name == "" || slug == "" {
 		return invalidPage
 	}
-	var link int64
 	if resource == "studios" {
-		err := tx.QueryRow(ctx, `SELECT coalesce((SELECT publisher_id FROM gamingdbx_studios WHERE uuid=$1::uuid),(SELECT id FROM publishers WHERE slug=$2),0)`, uuid, slug).Scan(&link)
-		if err != nil {
-			return err
-		}
-		if link == 0 {
-			err = tx.QueryRow(ctx, "INSERT INTO publishers(name,slug,created_at,updated_at) VALUES($1,$2,now(),now()) RETURNING id", name, slug).Scan(&link)
-			if err != nil {
-				return err
-			}
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO gamingdbx_studios(uuid,publisher_id,last_seen_run_id,name,slug,source_payload_hash,synced_at,created_at,updated_at)
- VALUES($1::uuid,$2,$3,$4,$5,$6,now(),now(),now()) ON CONFLICT(uuid) DO UPDATE SET publisher_id=excluded.publisher_id,name=excluded.name,slug=excluded.slug,
- last_seen_run_id=excluded.last_seen_run_id,source_payload_hash=excluded.source_payload_hash,is_active=true,tombstoned_at=NULL,synced_at=now(),updated_at=now()`, uuid, link, run, name, slug, feedHash(row))
-		return err
+		return importStudio(ctx, tx, run, row)
 	}
 	if resource != "games" {
 		return invalidPage
 	}
-	studio, public := fieldText(row, "studio_uuid"), fieldText(row, "public_slug", "slug")
-	var publisher int64
-	var managed bool
-	err := tx.QueryRow(ctx, `SELECT publisher_id,coalesce((SELECT game_id FROM gamingdbx_games WHERE uuid=$2::uuid),(SELECT id FROM games WHERE slug=$3),0),
- coalesce((SELECT is_game_managed FROM gamingdbx_games WHERE uuid=$2::uuid AND game_id IS NOT NULL),false)
- FROM gamingdbx_studios WHERE uuid=$1::uuid AND is_active`, studio, uuid, public).Scan(&publisher, &link, &managed)
-	if err != nil {
-		return err
-	}
-	if link == 0 {
-		managed = true
-		err = tx.QueryRow(ctx, "INSERT INTO games(publisher_id,name,slug,is_active,created_at,updated_at) VALUES($1,$2,$3,false,now(),now()) RETURNING id", publisher, name, public).Scan(&link)
-		if err != nil {
-			return err
-		}
-	}
-	_, err = tx.Exec(ctx, `INSERT INTO gamingdbx_games(uuid,studio_uuid,game_id,last_seen_run_id,is_game_managed,name,slug,public_slug,source_payload_hash,synced_at,created_at,updated_at)
- VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,now(),now(),now()) ON CONFLICT(uuid) DO UPDATE SET studio_uuid=excluded.studio_uuid,game_id=excluded.game_id,
- last_seen_run_id=excluded.last_seen_run_id,is_game_managed=excluded.is_game_managed,name=excluded.name,slug=excluded.slug,public_slug=excluded.public_slug,
- source_payload_hash=excluded.source_payload_hash,is_active=true,tombstoned_at=NULL,synced_at=now(),updated_at=now()`, uuid, studio, link, run, managed, name, slug, public, feedHash(row))
-	return err
+	return importGame(ctx, tx, run, row, progress)
 }

@@ -26,7 +26,7 @@ func (a *app) queues() []queue {
 }
 func (a *app) schedule(ctx context.Context) error {
 	done := make(chan struct{})
-	go func() { defer close(done); a.hourly(ctx) }()
+	go func() { defer close(done); a.hourlyRates(ctx) }()
 	defer func() { <-done }()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -231,38 +231,26 @@ func (a *app) runJob(ctx context.Context, q queue, id int64) error {
 	})
 }
 
-func (a *app) hourly(ctx context.Context) {
+func (a *app) hourlyRates(ctx context.Context) {
+	if a.rates == "" {
+		return
+	}
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		for _, task := range []string{"rates", "catalog"} {
-			if task == "catalog" && a.feeds.GamingURL == "" {
-				var configured bool
-				if err := a.main.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM providers p JOIN provider_credentials pc ON pc.provider_id=p.id WHERE p.slug='gamingdbx' AND p.is_active AND pc.name='api_key' AND pc.value LIKE 'gcm1:%')`).Scan(&configured); err != nil || !configured {
-					continue
-				}
-			}
-			if task == "rates" && a.rates == "" {
-				continue
-			}
-			err := pgx.BeginFunc(ctx, a.main, func(tx pgx.Tx) error {
-				tag, err := tx.Exec(ctx, "INSERT INTO scheduler_runs(task,slot) VALUES ($1,date_trunc('hour',now())) ON CONFLICT DO NOTHING", task)
-				if err != nil || tag.RowsAffected() == 0 {
-					return err
-				}
-				if task == "catalog" {
-					if err = enqueueIncremental(ctx, tx); err != nil {
-						return err
-					}
-				} else if _, err = commands.SyncRates(ctx, tx, a.rates); err != nil {
-					return err
-				}
-				_, err = tx.Exec(ctx, "UPDATE scheduler_runs SET completed_at=now() WHERE task=$1 AND slot=date_trunc('hour',now())", task)
+		err := pgx.BeginFunc(ctx, a.main, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, "INSERT INTO scheduler_runs(task,slot) VALUES ('rates',date_trunc('hour',now())) ON CONFLICT DO NOTHING")
+			if err != nil || tag.RowsAffected() == 0 {
 				return err
-			})
-			if err != nil && ctx.Err() == nil {
-				log.Printf("hourly task delayed task=%s", task)
 			}
+			if _, err = commands.SyncRates(ctx, tx, a.rates); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, "UPDATE scheduler_runs SET completed_at=now() WHERE task='rates' AND slot=date_trunc('hour',now())")
+			return err
+		})
+		if err != nil && ctx.Err() == nil {
+			log.Print("hourly task delayed task=rates")
 		}
 		select {
 		case <-ctx.Done():
@@ -270,22 +258,4 @@ func (a *app) hourly(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
-}
-
-func enqueueIncremental(ctx context.Context, tx pgx.Tx) error {
-	var provider int64
-	err := tx.QueryRow(ctx, "SELECT id FROM providers WHERE slug='gamingdbx' AND is_active FOR UPDATE").Scan(&provider)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec(ctx, `WITH queued AS (
- INSERT INTO catalog_sync_runs(provider_id,status,mode,per_page,heartbeat_at,created_at,updated_at)
- SELECT $1,'queued','incremental',250,now(),now(),now()
- WHERE EXISTS(SELECT 1 FROM catalog_sync_runs WHERE provider_id=$1 AND status='completed' AND committed_cursor IS NOT NULL)
- AND NOT EXISTS(SELECT 1 FROM catalog_sync_runs WHERE provider_id=$1 AND status IN ('queued','running','cancelling')) RETURNING id)
- INSERT INTO catalog_jobs(run_id) SELECT id FROM queued`, provider)
-	return err
 }

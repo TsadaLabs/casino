@@ -4,7 +4,8 @@ const route = useRoute()
 const tabs = [
   { label: 'Games', to: '/games' },
   { label: 'Categories', to: '/games/categories' },
-  { label: 'Publishers', to: '/games/publishers' },
+  { label: 'Studios', to: '/games/publishers' },
+  { label: 'Catalog sync', to: '/games/catalog' },
 ]
 
 const isActive = (to: string) => {
@@ -20,7 +21,7 @@ const isActive = (to: string) => {
   <section class="space-y-6">
     <div>
       <h1 class="text-2xl font-bold tracking-tight text-white">Games</h1>
-      <p class="mt-1 text-sm text-zinc-400">Manage games catalog resources from admin API</p>
+      <p class="mt-1 text-sm text-zinc-400">Manage games, categories and studios.</p>
     </div>
 
     <div class="rounded-xl border border-zinc-800 bg-zinc-900 p-2">

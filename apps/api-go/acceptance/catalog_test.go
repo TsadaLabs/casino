@@ -20,6 +20,15 @@ func (s *suite) publicCatalog(t *testing.T) {
  SELECT v.title,v.slug,v.active,p.id FROM p CROSS JOIN (VALUES ('Lucky Seven','seven',true),('Fortune','fortune',true),('Hidden','hidden',false)) AS v(title,slug,active) RETURNING id)
  INSERT INTO category_game SELECT c.id,g.id FROM c CROSS JOIN g`)
 	get := func(path string) object { t.Helper(); return s.request(t, "GET", "/api/public/"+path, "", nil, 200) }
+	s.exec(t, `INSERT INTO categories(name,slug,gamingdbx_code) VALUES('Draft','draft','draft');
+ WITH studio AS (INSERT INTO publishers(name,slug) VALUES('Draft','draft') RETURNING id)
+ INSERT INTO gamingdbx_studios(uuid,publisher_id,name,slug,is_publisher_managed,source_payload_hash) SELECT gen_random_uuid(),id,'Draft','draft',true,repeat('0',64) FROM studio`)
+	for _, collection := range []string{"categories", "publishers"} {
+		if len(get(collection)["data"].([]any)) != 1 {
+			t.Fatal("draft collection visible")
+		}
+		s.request(t, "GET", "/api/public/"+collection+"/draft", "", nil, 404)
+	}
 	for _, path := range []string{"games", "categories/synthetic/games", "publishers/studio/games"} {
 		data := get(path)["data"].([]any)
 		if len(data) != 2 {

@@ -86,6 +86,9 @@ services:
   go-scheduler:
     <<: *runtime
     command: [scheduler]
+    environment:
+      <<: *config
+      CASINO_GAMINGDBX_URL: https://catalog.example.test/v1/catalog
   go-ws:
     <<: *runtime
     command: [websocket]

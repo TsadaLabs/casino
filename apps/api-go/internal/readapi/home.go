@@ -21,7 +21,7 @@ const homeCategories = "SELECT " + categoryFields + `,
           AND EXISTS (SELECT 1 FROM category_game cg WHERE cg.category_id=c.id AND cg.game_id=g.id)
         ORDER BY g.name, g.id LIMIT $2
     ) item) AS games
-    FROM categories c ORDER BY c.sort_order, c.name, c.id LIMIT $1`
+    FROM categories c WHERE ` + visibleCategory + ` ORDER BY c.sort_order, c.name, c.id LIMIT $1`
 
 func (api catalog) home(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -37,7 +37,7 @@ func (api catalog) home(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	publishers, err := api.query(ctx, "SELECT "+publisherFields+" FROM publishers p ORDER BY p.name, p.id LIMIT $1", lobby["publishers_menu_limit"])
+	publishers, err := api.query(ctx, "SELECT "+publisherFields+" FROM publishers p WHERE "+visiblePublisher+" ORDER BY p.name, p.id LIMIT $1", lobby["publishers_menu_limit"])
 	if err != nil {
 		failure(w, err)
 		return
