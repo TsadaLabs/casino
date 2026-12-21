@@ -41,7 +41,9 @@ onBeforeUnmount(stop)
       </div>
       <div v-else class="space-y-4">
         <p v-if="current?.status === 'failed' || current?.status === 'cancelled'" class="text-sm text-amber-300">
-          {{ current.last_error || 'Import stopped.' }} Completed pages are saved. Run a full import again to finish.
+          {{ current.status === 'cancelled' ? 'Import cancelled.' : 'Catalog sync failed.' }}
+          {{ current.processed_items ? 'Completed pages were saved.' : 'No records were saved in this run.' }}
+          {{ current.mode === 'full' ? 'Run a full import again to finish.' : 'Sync changes again to finish.' }}
         </p>
         <div v-if="summary" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <NuxtLink v-for="metric in metrics" :key="metric.label" :to="metric.to" class="rounded-lg border border-zinc-800 bg-zinc-950/50 p-4 hover:border-zinc-600">

@@ -2,14 +2,16 @@ package commands
 
 import (
 	"fmt"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"open-casino/api-go/internal/dbjson"
 )
 
 func TestIsolatedFeeds(t *testing.T) {
@@ -27,7 +29,12 @@ func TestIsolatedFeeds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	main, e := pgxpool.New(ctx, dsn)
+	// Match the worker so JSON parameters are encoded without prepared statement metadata.
+	cfg, e := pgxpool.ParseConfig(dsn)
+	check(e)
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+	cfg.AfterConnect = dbjson.AfterConnect
+	main, e := pgxpool.NewWithConfig(ctx, cfg)
 	check(e)
 	defer main.Close()
 	slots, e := pgxpool.New(ctx, "postgres://casino_writer@go-postgres:5432/casino_slots_test?sslmode=disable")
@@ -45,7 +52,7 @@ func TestIsolatedFeeds(t *testing.T) {
 			if r.Header.Get("Authorization") != "Bearer test" {
 				t.Error("manifest and studios must use the same snapshot")
 			}
-			fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000001","name":"Studio","slug":"studio","logo_url":"https://cdn.test/studio.svg","about":"Studio profile","social_links":{"x":null}}]}`)
+			fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000001","name":"Studio","slug":"studio","logo_url":"https://cdn.test/studio.svg","about":"Studio profile","social_links":{"x":null,"instagram":"https://social.test/studio"},"updated_at":"2026-12-21T10:00:00.000000Z"}]}`)
 		case "/games":
 			if r.Header.Get("X-Sign") == "" && r.Header.Get("Authorization") != "Bearer rotated" {
 				t.Error("worker did not reload rotated key between pages")
@@ -53,7 +60,7 @@ func TestIsolatedFeeds(t *testing.T) {
 			if r.Header.Get("X-Sign") != "" {
 				fmt.Fprint(w, `{"items":[{"uuid":"test-game","name":"Card","provider":"Studio"}],"_meta":{"currentPage":1,"totalCount":1,"pageCount":1}}`)
 			} else {
-				fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000002","studio_uuid":"00000000-0000-4000-8000-000000000001","name":"Card","slug":"card","description":"Imported game","game_type":"slot","covers":{"2:3":{"url":"https://cdn.test/cover.webp","variants":[{"width":300,"height":450,"url":"https://cdn.test/small.webp"}]},"1:1":{"url":"https://cdn.test/square.webp"}}}]}`)
+				fmt.Fprint(w, `{"data":[{"uuid":"00000000-0000-4000-8000-000000000002","studio_uuid":"00000000-0000-4000-8000-000000000001","name":"Card","slug":"card","description":"Imported game","game_type":"slot","updated_at":"2026-12-21T10:00:00.000000Z","covers":{"2:3":{"url":"https://cdn.test/cover.webp","variants":[{"width":300,"height":450,"url":"https://cdn.test/small.webp"}]},"1:1":{"url":"https://cdn.test/square.webp"}}}]}`)
 			}
 		case "/changes":
 			if r.URL.Query().Get("cursor") == "c" {
@@ -90,7 +97,7 @@ func TestIsolatedFeeds(t *testing.T) {
 		check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 			phase := strconv.Itoa(page)
 			if err := opts.FeedPage(ctx, tx, main, kind, id, phase); err != nil {
-				return err
+				return fmt.Errorf("%s page %d: %w", kind, page, err)
 			}
 			tag, e := tx.Exec(ctx, "UPDATE job_outbox SET completed_at=now() WHERE kind=$1 AND source_id=$2 AND phase=$3 AND completed_at IS NULL", kind, id, phase)
 			if tag.RowsAffected() != 1 && e == nil {

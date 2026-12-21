@@ -2,7 +2,6 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/url"
 	"regexp"
@@ -187,7 +186,7 @@ func syncCatalogCovers(ctx context.Context, tx pgx.Tx, game int64, covers []cata
 		if err != nil {
 			return err
 		}
-		data, err := json.Marshal(cover.Variants)
+		data, err := catalogJSON(cover.Variants)
 		if err != nil {
 			return err
 		}

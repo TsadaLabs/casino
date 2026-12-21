@@ -51,6 +51,9 @@ func checkCatalogImport(t *testing.T, main *pgxpool.Pool, id int64) {
 	}
 	assert(`SELECT NOT g.is_active AND g.provider_id IS NULL AND g.description='Imported game' AND g.game_type='slot'
  AND p.image_url='https://cdn.test/studio.svg' AND p.about='Studio profile'
+ AND p.social_links->>'instagram'='https://social.test/studio'
+ AND EXISTS(SELECT FROM gamingdbx_studios s WHERE s.publisher_id=p.id AND s.social_links=p.social_links AND s.source_updated_at IS NOT NULL)
+ AND EXISTS(SELECT FROM gamingdbx_games d WHERE d.game_id=g.id AND d.vertical_image_variants->0->>'url'='https://cdn.test/small.webp' AND d.source_updated_at IS NOT NULL)
  AND (SELECT count(*) FROM category_game cg JOIN categories c ON c.id=cg.category_id WHERE cg.game_id=g.id AND c.slug='slots')=1
  AND (SELECT count(*) FROM images WHERE imageable_id=g.id)=2
  AND (SELECT count(*) FROM image_variants)=3

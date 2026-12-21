@@ -4,6 +4,13 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-21
+
+### GamingDBX import fix
+
+- Fixed a PostgreSQL encoding error that stopped the worker while saving studio social links and game cover variants. The import tests now use the worker's database driver settings.
+- Catalog sync reports when a failed run saved no records. Retry a failed full import manually from **Games → Catalog sync** after upgrading. No new database migration or automatic import is included.
+
 ## 0.4.0 - 2026-12-21
 
 ### Manual GamingDBX catalog import

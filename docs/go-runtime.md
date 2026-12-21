@@ -7,17 +7,17 @@ Use Linux with Docker Compose v2 and a trusted source checkout. The `./casino` l
 1. Provision two empty PostgreSQL 17 databases on one cluster, an owner with schema privileges, distinct read and write login roles and a dedicated Redis instance. These services must be reachable from the Compose network. Use a dedicated host or reserve Compose project `casino-go` on this daemon.
 2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep the provider encryption key on the operator host and in a separate protected backup.
 3. Choose a unique WebSocket secret and a bootstrap password of 12–72 bytes. Set actual HTTPS player and API URLs, exact browser origins and a WebSocket hostname. Keep external traffic closed until health and login checks succeed.
-4. Verify the signed manifest and configuration, then install stable v0.4.0. Use a separate installation for the Go runtime. The operator cannot upgrade a Laravel installation or import its data.
+4. Verify the signed manifest and configuration, then install stable v0.4.1. Use a separate installation for the Go runtime. The operator cannot upgrade a Laravel installation or import its data.
 
 ```bash
-./casino plan --version v0.4.0
-./casino setup --version v0.4.0
+./casino plan --version v0.4.1
+./casino setup --version v0.4.1
 ./casino status
 ```
 
 All commands accept `--root DIR`. To verify offline metadata, provide `--bundle DIR` containing `go-release.json`, `go-release.json.sig` and `go-candidate.yaml` alongside the exact `--version`. Installation pulls the three signed image digests from GHCR. The operator requires the exact embedded template. Changing that template or verification key requires a reviewed operator upgrade.
 
-For an operator-managed v0.3.x installation or a v0.3.0 release candidate, use `./casino plan --version v0.4.0` and then `./casino update --version v0.4.0` during a maintenance window. Everyone must sign in again when upgrading from RC1 through RC4. RC5 already includes the session migration.
+For an operator-managed v0.4.0 or v0.3.x installation or a v0.3.0 release candidate, use `./casino plan --version v0.4.1` and then `./casino update --version v0.4.1` during a maintenance window. Everyone must sign in again when upgrading from RC1 through RC4. RC5 already includes the session migration.
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
 
@@ -41,7 +41,7 @@ The host operator built from this checkout supports three optional settings in `
 
 ### Dashboard update channels
 
-Channel selection requires the RC4 host operator or later. Managed RC4, RC5 and v0.3.x installations can install v0.4.0 from **Settings → Updates** on Stable or Preview. The dashboard updates service images only. To enable [provider credentials](#provider-credentials), stop the idle agent, provision the master key, run the plan and update from the v0.4.0 checkout, install the newly built host binary and restart the agent using the existing installation root. Check that the dashboard reports the expected version and owner.
+Channel selection requires the RC4 host operator or later. Managed RC4, RC5, v0.3.x and v0.4.0 installations can install v0.4.1 from **Settings → Updates** on Stable or Preview. The dashboard updates service images only. To enable [provider credentials](#provider-credentials), stop the idle agent, provision the master key, run the plan and update from the v0.4.1 checkout, install the newly built host binary and restart the agent using the existing installation root. Check that the dashboard reports the expected version and owner.
 
 In **Settings → Updates**, the update owner can choose **Stable** (default) or **Preview**. Preview checks both final versions and published `-rc.N` prereleases in semantic version order. Both channels require the signed manifest and matching template. Discovery fails if a complete Preview scan exceeds ten pages of 50 releases or verification fails.
 
