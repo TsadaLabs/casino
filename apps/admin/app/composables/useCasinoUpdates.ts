@@ -1,6 +1,8 @@
-type UpdateAction = 'check' | 'prepare' | 'install' | 'cancel'
+type UpdateAction = 'set_channel' | 'check' | 'prepare' | 'install' | 'cancel'
 type UpdateReport = {
   current: string | null
+  channel: 'stable' | 'preview'
+  can_change_channel: boolean
   phase: string
   available: boolean
   owner: boolean
@@ -42,7 +44,7 @@ export const useCasinoUpdates = () => {
       if (action) error.value = ''
       return result.data
     } catch (e: any) {
-      if (token.value !== session) return
+      if (token.value !== session || (!action && (sending.value || previous !== report.value))) return
       if (action) error.value = e?.data?.message ?? 'Request interrupted. Check the deployment status before retrying.'
       else if (!deploying.value && previous?.phase !== 'scheduled') report.value = null
     } finally {

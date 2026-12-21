@@ -30,7 +30,7 @@ func (s *suite) regressions(t *testing.T) {
 		for _, p := range []string{"catalog/clear", "media/images/presign", "media/images/complete"} {
 			s.request(t, "POST", "/api/admin/"+p, s.admin, object{}, 422)
 		}
-		for _, a := range []string{"check", "prepare", "cancel", "install"} {
+		for _, a := range []string{"check", "prepare", "cancel", "install", "set_channel"} {
 			s.request(t, "POST", "/api/admin/settings/updates/"+a, s.admin, object{}, 403)
 		}
 	})

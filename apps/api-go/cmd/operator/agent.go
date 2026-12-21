@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"open-casino/api-go/internal/version"
 	"os"
 	"strconv"
 	"sync"
@@ -14,20 +15,20 @@ import (
 )
 
 type intent struct {
-	Action, Current, ID, Plan string
-	Actor, At                 int64
+	Action, Current, ID, Plan, Channel string
+	Actor, At                          int64
 }
 type agent struct {
-	mu                   sync.Mutex
-	op                   *operator
-	owner                int64
-	target               bundle
-	phase, plan, message string
-	checked, scheduled   int64
+	mu                            sync.Mutex
+	op                            *operator
+	owner                         int64
+	target                        bundle
+	phase, plan, message, channel string
+	checked, scheduled            int64
 }
 
 func (a *agent) report() map[string]any {
-	state := map[string]any{"phase": a.phase, "current": a.op.current.Version, "checked_at": a.checked, "error": a.message}
+	state := map[string]any{"channel": a.channel, "phase": a.phase, "current": a.op.current.Version, "checked_at": a.checked, "error": a.message}
 	if a.target.Version != "" {
 		state["release"] = map[string]any{"version": a.target.Version, "id": hash(a.target.Raw), "verified": true, "compatible": a.target.upgrade(a.op.current.Version), "minimum": a.target.Minimum}
 	}
@@ -39,10 +40,10 @@ func (a *agent) report() map[string]any {
 	}
 	return state
 }
-func (a *agent) check() {
-	tag, err := latest()
+func (a *agent) check(channel, current string) {
+	tag, err := channelLatest(channel)
 	var b bundle
-	if err == nil && newer(tag, a.op.current.Version) {
+	if err == nil && newer(tag, current) {
 		b, err = fetch(tag, "")
 	}
 	a.mu.Lock()
@@ -97,16 +98,24 @@ func (a *agent) submit(i intent) bool {
 		return false
 	}
 	switch i.Action {
-	case "check":
+	case "check", "set_channel":
 		if a.phase != "idle" && a.phase != "checked" && a.phase != "current" && a.phase != "ready" && a.phase != "completed" {
 			return false
 		}
+		if i.Action == "set_channel" {
+			if !version.ValidChannel(i.Channel) || atomic(a.op.path("update-channel"), []byte(i.Channel)) != nil {
+				return false
+			}
+			a.channel = i.Channel
+		}
+		a.target = bundle{}
+		a.checked = 0
 		a.phase = "checking"
 		a.plan = ""
 		a.message = ""
-		go a.check()
+		go a.check(a.channel, i.Current)
 	case "prepare":
-		if a.phase != "checked" || i.ID != hash(a.target.Raw) || !a.target.upgrade(i.Current) {
+		if a.phase != "checked" || !version.Allowed(a.channel, a.target.Version) || i.ID != hash(a.target.Raw) || !a.target.upgrade(i.Current) {
 			return false
 		}
 		a.phase = "preparing"
@@ -184,15 +193,33 @@ func (a *agent) tick() {
 	a.target = bundle{}
 	a.phase = "completed"
 }
+func (o *operator) updateChannel() (string, error) {
+	raw, err := os.ReadFile(o.path("update-channel"))
+	if os.IsNotExist(err) {
+		return version.Stable, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !version.ValidChannel(string(raw)) {
+		return "", errors.New("invalid update channel")
+	}
+	return string(raw), nil
+}
+
 func (o *operator) serve() error {
 	owner, err := strconv.ParseInt(o.config["CASINO_UPDATE_OWNER"], 10, 64)
 	if err != nil || owner <= 0 {
 		return errors.New("set CASINO_UPDATE_OWNER first")
 	}
-	a := agent{owner: owner, op: o, phase: "idle"}
+	channel, err := o.updateChannel()
+	if err != nil {
+		return err
+	}
+	a := agent{owner: owner, op: o, phase: "idle", channel: channel}
 	if raw, err := os.ReadFile(o.path("schedule.json")); err == nil {
 		var s schedule
-		if json.Unmarshal(raw, &s) != nil || s.Target.verify("") != nil || s.Owner != owner || s.Current != o.current.Version || !s.Target.upgrade(s.Current) || s.At <= 0 {
+		if json.Unmarshal(raw, &s) != nil || s.Target.verify("") != nil || !version.Allowed(channel, s.Target.Version) || s.Owner != owner || s.Current != o.current.Version || !s.Target.upgrade(s.Current) || s.At <= 0 {
 			return rejected
 		}
 		a.target = s.Target

@@ -18,9 +18,8 @@ import (
 )
 
 var (
-	releaseID     = regexp.MustCompile(`^[a-f0-9]{64}$`)
-	updatePlan    = regexp.MustCompile(`^[a-f0-9]{48}$`)
-	stableVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+	releaseID  = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	updatePlan = regexp.MustCompile(`^[a-f0-9]{48}$`)
 )
 
 func versionCmp(a, b string) (int, bool) {
@@ -37,6 +36,12 @@ func versionCmp(a, b string) (int, bool) {
 }
 func updatePreview(current string, owner, enabled bool, state fields) fields {
 	preview := fields{"current": current, "owner": owner, "available": false, "compatible": false, "plan": nil, "release": nil, "history": []any{}}
+	channel, _ := state["channel"].(string)
+	preview["can_change_channel"] = owner && state["current"] == current && version.ValidChannel(channel)
+	if !version.ValidChannel(channel) {
+		channel = version.Stable
+	}
+	preview["channel"] = channel
 	for _, k := range []string{"phase", "checked_at", "error", "migrations", "scheduled_at"} {
 		preview[k] = state[k]
 	}
@@ -60,11 +65,11 @@ func updatePreview(current string, owner, enabled bool, state fields) fields {
 			}
 		}
 		preview["release"] = visible
-		version, _ := release["version"].(string)
+		tag, _ := release["version"].(string)
 		minimum, _ := release["minimum"].(string)
-		newer, valid := versionCmp(version, current)
+		newer, valid := versionCmp(tag, current)
 		meets, known := versionCmp(current, minimum)
-		available := valid && stableVersion.MatchString(version) && newer > 0
+		available := valid && version.Allowed(channel, tag) && newer > 0
 		preview["available"] = available
 		preview["compatible"] = available && known && meets >= 0 && release["verified"] == true && release["compatible"] == true
 	}
@@ -106,7 +111,7 @@ func (s apiService) updateStatus(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "":
 		action = "status"
-	case "check", "prepare", "install", "cancel":
+	case "check", "prepare", "install", "cancel", "set_channel":
 	default:
 		w.WriteHeader(404)
 		return
@@ -140,7 +145,14 @@ func (s apiService) updateStatus(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			if action == "prepare" {
+			if action == "set_channel" {
+				channel, _ := input["channel"].(string)
+				if !version.ValidChannel(channel) {
+					invalid(w, "channel", "Choose stable or preview.")
+					return
+				}
+				command["channel"] = channel
+			} else if action == "prepare" {
 				id, ok := updateIdentifier(w, input, "id", releaseID)
 				if !ok {
 					return

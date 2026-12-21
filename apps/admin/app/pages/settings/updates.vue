@@ -11,10 +11,11 @@ const scheduled = ref(false)
 const date = ref('')
 const loading = ref(true)
 const phase = computed(() => report.value?.phase)
+const channel = computed(() => report.value?.channel === 'preview' ? 'Preview' : 'Stable')
+const canCheck = computed(() => ['idle', 'checked', 'current', 'ready', 'completed'].includes(phase.value ?? ''))
 const release = computed(() => report.value?.release)
 const formatted = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 const status: Record<string, string> = {
-  current: 'No newer stable release found.',
   checking: 'Checking GitHub Releases…',
   preparing: 'Verifying the release, downloading images and checking both databases…',
   completed: 'Update complete. All services passed their checks.',
@@ -33,6 +34,14 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => clearInterval(poll))
 watch(phase, () => { password.value = '' })
+
+async function changeChannel(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const next = select.value
+  select.value = report.value?.channel ?? 'stable'
+  if (next === select.value || !report.value?.can_change_channel || !canCheck.value || busy.value) return
+  await request('set_channel', { channel: next })
+}
 
 async function confirmUpdate() {
   const cancel = phase.value === 'scheduled'
@@ -56,26 +65,44 @@ async function confirmUpdate() {
         <div>
           <h2 class="text-lg font-semibold">Software updates</h2>
           <p class="mt-1 text-sm text-zinc-400">
-            Installed version {{ report?.current || 'unknown' }} · Stable update channel
+            Installed version {{ report?.current || 'unknown' }} · {{ channel }} update channel
           </p>
           <p v-if="user && report && report.phase !== 'disabled'" class="mt-1 text-xs text-zinc-400">
             Admin #{{ user.id }} · {{ report.owner ? 'Update owner' : 'View only' }}
           </p>
         </div>
         <UiButton
-          v-if="report?.owner && !['disabled', 'scheduled', 'recovery'].includes(report.phase)"
-          variant="ghost" class-name="border border-zinc-700" :disabled="busy" @click="request('check')"
+          v-if="report?.owner && !['disabled', 'offline', 'scheduled', 'recovery'].includes(report.phase)"
+          variant="ghost" class-name="border border-zinc-700" :disabled="busy || !canCheck" @click="request('check')"
         >
           Check for updates
         </UiButton>
       </div>
+      <div v-if="report?.can_change_channel" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-zinc-800 pt-5">
+        <label for="update-channel" class="text-sm font-medium">Update channel</label>
+        <select
+          id="update-channel"
+          class="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-amber-500 disabled:opacity-60"
+          :value="report.channel" :disabled="busy || !canCheck" @change="changeChannel"
+        >
+          <option value="stable">Stable</option>
+          <option value="preview">Preview</option>
+        </select>
+        <p class="text-sm text-zinc-400">
+          {{ channel === 'Preview' ? 'Includes release candidates and stable releases.' : 'Stable releases only.' }}
+          Switching channels checks for updates. Installation requires confirmation.
+        </p>
+      </div>
+      <p v-else-if="report?.owner && canCheck" class="text-sm text-zinc-400">
+        Upgrade the host agent to enable channel selection.
+      </p>
       <div aria-live="polite" class="space-y-2 text-sm text-zinc-300">
         <p v-if="report?.checked_at" class="text-xs text-zinc-400">Last check · {{ formatted(report.checked_at) }}</p>
         <p v-if="!report">{{ loading ? 'Loading…' : 'Unable to reach the API.' }}</p>
         <p v-else-if="status[report.phase]">{{ status[report.phase] }}</p>
         <p v-else-if="deploying">Updating the casino. The dashboard may go offline.</p>
         <p v-else-if="report.scheduled_at">Scheduled for {{ formatted(report.scheduled_at) }} (local time)</p>
-        <p v-else-if="!report.available && release && report.current">No newer stable release found.</p>
+        <p v-else-if="phase === 'current' || (!report.available && release && report.current)">No newer release found on {{ channel }}.</p>
         <p v-if="report?.error || error" role="alert" class="text-red-300">{{ error || report?.error }}</p>
       </div>
 
@@ -102,7 +129,7 @@ async function confirmUpdate() {
           class="space-y-4" @submit.prevent="confirmUpdate"
         >
           <template v-if="phase === 'ready'">
-            <p class="text-sm text-emerald-300">Preflight passed · {{ report.migrations }} pending {{ report.migrations === 1 ? 'migration' : 'migrations' }}</p>
+            <p class="text-sm text-emerald-300">Preflight passed<span v-if="report.migrations != null"> · {{ report.migrations }} pending {{ report.migrations === 1 ? 'migration' : 'migrations' }}</span></p>
             <p class="max-w-2xl text-sm text-zinc-300">
               New bets and payments will pause while both databases are backed up. If migration fails, an engineer must review the databases before reopening.
             </p>

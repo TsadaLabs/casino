@@ -7,17 +7,17 @@ Use Linux with Docker Compose v2 and a trusted source checkout. The `./casino` l
 1. Provision two empty PostgreSQL 17 databases on one cluster, an owner with schema privileges, distinct read and write login roles and a dedicated Redis instance. These services must be reachable from the Compose network. Use a dedicated host or reserve Compose project `casino-go` on this daemon.
 2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep provider credentials on the operator host.
 3. Choose a unique WebSocket secret and a bootstrap password of 12–72 bytes. Set actual HTTPS player and API URLs, exact browser origins and a WebSocket hostname. Keep external traffic closed until health and login checks succeed.
-4. Verify the signed manifest and configuration, then install. The example uses the third Go candidate for evaluation. It does not import any previous data.
+4. Verify the signed manifest and configuration, then install. The example uses the fourth Go candidate for evaluation. It does not import any previous data.
 
 ```bash
-./casino plan --version v0.3.0-rc.3
-./casino setup --version v0.3.0-rc.3
+./casino plan --version v0.3.0-rc.4
+./casino setup --version v0.3.0-rc.4
 ./casino status
 ```
 
 All commands accept `--root DIR`. To verify offline metadata, provide `--bundle DIR` containing `go-release.json`, `go-release.json.sig` and `go-candidate.yaml` alongside the exact `--version`. Installation pulls the three signed image digests from GHCR. The operator requires the exact embedded template. Changing that template or verification key requires a reviewed operator upgrade.
 
-For an operator-managed RC1 or RC2 installation, use `./casino plan --version v0.3.0-rc.3` and then `./casino update --version v0.3.0-rc.3` during a maintenance window. The automatic channel skips prereleases.
+For an operator-managed RC1, RC2 or RC3 installation, use `./casino plan --version v0.3.0-rc.4` and then `./casino update --version v0.3.0-rc.4` during a maintenance window. The automatic channel skips prereleases.
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
 
@@ -38,6 +38,14 @@ The host operator built from this checkout supports three optional settings in `
 - A failure before migrations attempts to restart the previous services. After a migration starts, inspect the databases, the pending version and service health. Use `./casino resume` to retry the same verified release. Do not start a previous image against a partially migrated schema. Interrupted work and provider settlements require review.
 - A successful setup builds `apps/api-go/.build/casino`. Install that binary as `/usr/local/bin/casino-operator` for systemd. The [unit templates](../infra/operator) use the default root. Choose either the stable-only `casino-auto-update.timer` with its service or the dashboard `casino-agent.service`. Both are opt-in. The timer checks daily. The dashboard agent holds the deployment lock, so stop it when idle before manual CLI operations.
 - For dashboard updates set `CASINO_UPDATE_OWNER` to a verified administrator ID in operator settings before starting the API and agent. The API checks ownership and requires the password for installation and cancellation. The agent accepts only predefined actions through a local Unix socket. A schedule is bound to the signed release, current version and owner. RC1 predates this integration. The Go operator can install RC1, but its original dashboard cannot manage updates.
+
+### Dashboard update channels
+
+RC4 requires the matching host operator for channel selection. Stop the idle dashboard agent before the explicit upgrade, run the plan and update from the RC4 checkout, install the newly built host binary and restart the agent using the existing installation root. Check that the dashboard reports the expected version and owner. An older agent only supports Stable.
+
+In **Settings → Updates**, the update owner can choose **Stable** (default) or **Preview**. Preview checks both final versions and published `-rc.N` prereleases in semantic version order. Both channels require the signed manifest and matching template. Discovery fails if a complete Preview scan exceeds ten pages of 50 releases or verification fails.
+
+The API accepts `POST /api/admin/settings/updates/set_channel` with `{"channel":"preview"}` or `{"channel":"stable"}`. The host agent writes the selection atomically to `update-channel` in its private root, discards any prepared plan and starts a fresh check. Switching is unavailable during checks, preflight, scheduled maintenance, installation or recovery. Switching back to Stable keeps the current version. Installation still requires preflight and owner confirmation. The CLI check and unattended timer remain stable-only.
 
 ## Reproduce the checks
 

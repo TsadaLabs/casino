@@ -2,6 +2,11 @@
 
 [Current guide](go-runtime.md) · [Archived reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference)
 
+## RC4 dashboard channels
+
+- Added the owner-only `set_channel` action to the admin API and host socket. The host persists Stable or Preview, clears any prepared plan and checks releases again. Scheduled work blocks channel changes. The unattended timer stays stable-only.
+- Tested semantic ordering across pages, signature rejection, access control, invalid channels, plan invalidation and persistence. The local Go suite, operator verification and 11 admin tests passed. Chromium exercised both channel transitions with a simulated host response and verified the disabled updater on a clean installation.
+
 ## RC3 provider defaults
 
 - Added `main_007.sql` without changing previous migration checksums. The release browser test checks all eight disabled providers in the admin panel. Fresh database checks cover nine disabled route templates and zero credentials.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -114,7 +115,14 @@ func (b *bundle) verify(tag string) error {
 	return nil
 }
 func download(url string) ([]byte, error) {
-	r, err := client.Get(url)
+	return downloadLimited(context.Background(), url, 65536)
+}
+func downloadLimited(ctx context.Context, url string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, rejected
+	}
+	r, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("release download failed")
 	}
@@ -122,26 +130,73 @@ func download(url string) ([]byte, error) {
 	if r.StatusCode != 200 {
 		return nil, fmt.Errorf("release download returned HTTP %d", r.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 65537))
-	if err != nil || len(raw) > 65536 {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil || int64(len(raw)) > limit {
 		return nil, rejected
 	}
 	return raw, nil
 }
+
+const releaseAPI = "https://api.github.com/repos/TsadaLabs/casino/releases"
+
+type githubRelease struct {
+	Tag               string `json:"tag_name"`
+	Prerelease, Draft bool
+}
+
 func latest() (string, error) {
-	raw, err := download("https://api.github.com/repos/TsadaLabs/casino/releases/latest")
+	raw, err := download(releaseAPI + "/latest")
 	if err != nil {
 		return "", err
 	}
-	var info struct {
-		Tag               string `json:"tag_name"`
-		Prerelease, Draft bool
-	}
-	if json.Unmarshal(raw, &info) != nil || !semver.MatchString(info.Tag) || info.Prerelease || info.Draft || strings.Contains(info.Tag, "-") {
+	var info githubRelease
+	if json.Unmarshal(raw, &info) != nil || !version.Allowed(version.Stable, info.Tag) || info.Prerelease || info.Draft {
 		return "", rejected
 	}
 	return info.Tag, nil
 }
+
+// GitHub lists releases by date, which need not match semantic version order.
+// Bound the complete scan and reject a partial result instead of claiming currency.
+func channelLatest(channel string) (string, error) {
+	if channel == version.Stable {
+		return latest()
+	}
+	if channel != version.Preview {
+		return "", rejected
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	const perPage = 50
+	best := ""
+	for page := 1; page <= 10; page++ {
+		url := fmt.Sprintf("%s?per_page=%d&page=%d", releaseAPI, perPage, page)
+		raw, err := downloadLimited(ctx, url, 8<<20)
+		if err != nil {
+			return "", err
+		}
+		var entries []githubRelease
+		if json.Unmarshal(raw, &entries) != nil || entries == nil {
+			return "", rejected
+		}
+		for _, r := range entries {
+			if r.Draft || !version.Allowed(channel, r.Tag) || r.Prerelease != strings.Contains(r.Tag, "-rc.") {
+				continue
+			}
+			if best == "" || newer(r.Tag, best) {
+				best = r.Tag
+			}
+		}
+		if len(entries) < perPage {
+			if best == "" {
+				return "", rejected
+			}
+			return best, nil
+		}
+	}
+	return "", rejected
+}
+
 func fetch(tag, dir string) (b bundle, err error) {
 	if !semver.MatchString(tag) || newer(first, tag) {
 		return b, rejected

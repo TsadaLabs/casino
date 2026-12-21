@@ -62,3 +62,15 @@ test('repeated clicks only submit one install request and a rejected password is
   assert.equal(ui.error.value, 'Incorrect password')
   assert.equal(ui.busy.value, false)
 })
+
+test('changing the channel only requests a new check and never installs a release', async () => {
+  const calls = []
+  const ui = session(async (url, options) => {
+    calls.push([url, options.method, options.body, options.retry])
+    return { data: { phase: 'checking', channel: 'preview' } }
+  })
+  await ui.request('set_channel', { channel: 'preview' })
+  assert.deepEqual(calls, [['/api/admin/settings/updates/set_channel', 'POST', { channel: 'preview' }, 0]])
+  assert.equal(ui.report.value.channel, 'preview')
+  assert.equal(ui.busy.value, true)
+})

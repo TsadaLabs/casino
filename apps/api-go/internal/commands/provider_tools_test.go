@@ -51,3 +51,22 @@ func TestUpdatePreviewRequiresStableVersionsAndVerification(t *testing.T) {
 		t.Error("verification or field filtering was skipped")
 	}
 }
+
+func TestUpdatePreviewChannels(t *testing.T) {
+	const current = "v0.3.0-rc.2"
+	release := map[string]any{"verified": true, "compatible": true, "version": "v0.3.0-rc.3", "minimum": "v0.3.0-rc.1"}
+	state := fields{"release": release, "current": current}
+	for _, channel := range []string{"", "stable", "preview", "bogus"} {
+		state["channel"] = channel
+		got := updatePreview(current, true, true, state)
+		if got["available"] != (channel == "preview") || got["compatible"] != got["available"] || got["can_change_channel"] != (channel == "preview" || channel == "stable") {
+			t.Fatal(channel, got)
+		}
+	}
+	state["channel"] = "preview"
+	release["verified"] = false
+	got := updatePreview(current, false, true, state)
+	if got["compatible"] != false || got["can_change_channel"] != false {
+		t.Fatal("permissions or verification")
+	}
+}

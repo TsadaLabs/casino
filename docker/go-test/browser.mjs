@@ -77,6 +77,32 @@ try {
     await dashboard.getByText('Dashboard updates are disabled on this installation.').waitFor({ timeout: 10000 })
     assert.equal(await dashboard.getByText('Check for updates').count(), 0)
     console.log('PASS admin browser login, settings update and disabled updater')
+    // Exercise channel selection without giving the browser test control of a host daemon.
+    const changes = []
+    const state = {
+      current: 'v0.3.0-rc.2', owner: true, phase: 'current', channel: 'stable',
+      can_change_channel: true, available: false, compatible: false, history: [],
+    }
+    await dashboard.route(api + '/api/admin/settings/updates**', async route => {
+      const req = route.request()
+      if (req.method() === 'POST') {
+        changes.push([new URL(req.url()).pathname, req.postDataJSON()])
+        state.channel = req.postDataJSON().channel
+        state.available = state.compatible = state.channel === 'preview'
+        state.release = state.available ? { version: 'v0.3.0-rc.3', verified: true } : null
+      }
+      await route.fulfill({ json: { data: state }, headers: { 'Access-Control-Allow-Origin': admin } })
+    })
+    await dashboard.reload({ waitUntil: 'networkidle' })
+    const channel = dashboard.getByLabel('Update channel', { exact: true })
+    assert.equal(await channel.inputValue(), 'stable')
+    await channel.selectOption('preview')
+    await dashboard.getByText('v0.3.0-rc.2 → v0.3.0-rc.3').waitFor({ timeout: 8000 })
+    assert.equal(await channel.inputValue(), 'preview')
+    await channel.selectOption('stable')
+    await dashboard.getByText('No newer release found on Stable.').waitFor({ timeout: 8000 })
+    assert.deepEqual(changes, ['preview', 'stable'].map(value => ['/api/admin/settings/updates/set_channel', { channel: value }]))
+    console.log('PASS dashboard channel selection and preview visibility with simulated host')
   }
   console.log('PASS Nuxt SSR, blocked country and Chromium cross-origin search with preflight')
 } finally {

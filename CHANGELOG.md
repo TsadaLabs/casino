@@ -4,6 +4,17 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.3.0-rc.4 - 2026-12-21
+
+### Added
+
+- The update owner can choose Stable or Preview in **Settings → Updates**. Preview includes signed release candidates. Switching channels saves the selection on the host, invalidates the previous preflight and checks GitHub again. It never schedules or installs a release.
+- The API and host agent both enforce owner access. Installation still requires signature verification, compatibility checks, preflight and password confirmation. Stable remains the default for fresh installations and the only channel for unattended updates.
+
+### Installation and compatibility
+
+Use the [RC4 operator guide](https://github.com/TsadaLabs/casino/blob/v0.3.0-rc.4/docs/go-runtime.md) for a fresh installation or an explicit upgrade from a managed RC1, RC2 or RC3 installation. Replace the host operator with the RC4 build and restart the agent to enable the selector. Existing installations retain their provider settings. Upgrades from RC1 or RC2 also receive the disabled provider defaults from RC3. This prerelease is for isolated evaluation with synthetic data.
+
 ## 0.3.0-rc.3 - 2026-12-19
 
 ### Fixed
