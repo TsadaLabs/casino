@@ -90,7 +90,12 @@ func (s apiService) slotHook(w http.ResponseWriter, r *http.Request) {
 			headers[k] = r.Header.Get(k)
 		}
 	}
-	merchant := s.runtime.MerchantID
+	settings, e := s.runtime.settings(r.Context(), s.main, "slotegrator")
+	if e != nil || !settings.active {
+		reject("Invalid merchant id.")
+		return
+	}
+	merchant := settings.identity
 	if merchant == "" || headers["X-Merchant-Id"] != merchant {
 		reject("Invalid merchant id.")
 		return
@@ -102,15 +107,8 @@ func (s apiService) slotHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var key string
-	{
-		var active bool
-		err = s.main.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE type='game' AND slug='slotegrator' AND is_active)").Scan(&active)
-		if active {
-			key = s.runtime.MerchantKey
-		}
-	}
-	if err != nil || key == "" {
+	key := settings.secret
+	if key == "" {
 		reject("Invalid merchant id.")
 		return
 	}

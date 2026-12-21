@@ -25,7 +25,8 @@ export CASINO_WS_KEY=test-app CASINO_WS_HOST=ws.example.test CASINO_ADMIN_EMAIL=
 CASINO_ADMIN_PASSWORD="$(openssl rand -hex 18)"
 CASINO_WS_SECRET="$(openssl rand -hex 32)"
 TEST_PLAYER_TOKEN="$(openssl rand -base64 32 | tr '+/' '_-' | tr -d '=')"
-export CASINO_ADMIN_PASSWORD CASINO_WS_SECRET TEST_PLAYER_TOKEN
+CASINO_PROVIDER_MASTER_KEY="$(openssl rand -hex 32)"
+export CASINO_ADMIN_PASSWORD CASINO_WS_SECRET TEST_PLAYER_TOKEN CASINO_PROVIDER_MASTER_KEY
 compose() {
   docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.override.yml --profile test \
     -f apps/api-go/cmd/operator/go-candidate.yaml -f docker/go-test/release.yml -p "casino-release-$$" "$@"

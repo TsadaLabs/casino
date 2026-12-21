@@ -2,7 +2,9 @@ package commands
 
 import (
 	"context"
+	"crypto/cipher"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -10,6 +12,9 @@ import (
 )
 
 type Options struct {
+	ProviderCipher                                cipher.AEAD
+	ProviderTimeout                               time.Duration
+	ResendKey                                     string
 	SandboxDeposits, Withdrawals                  bool
 	GamingURL, GamingKey                          string
 	PublicAPI, PlayerOrigin, Version, UpdateOwner string
@@ -19,7 +24,7 @@ type Options struct {
 	PaymentKey                                    string
 	TrackingToken, MerchantID, MerchantKey        string
 	Authorize                                     func(context.Context, access.Actor, string, string) (string, error)
-	SendCode                                      func(context.Context, string, string, []byte) error
+	SendCode                                      func(context.Context, string, string, []byte, string) error
 }
 type deliveryContext struct{}
 
@@ -39,15 +44,15 @@ func Register(mux *routeMux, main, slots *pgxpool.Pool, options Options) {
 	mux.HandleFunc("GET /api/player/oauth/{provider}/redirect", s.oauth)
 	mux.HandleFunc("GET /api/player/oauth/{provider}/callback", s.oauth)
 	mux.HandleFunc("POST /api/player/oauth/exchange", s.oauth)
-	mux.HandleFunc("POST /api/player/wallets/{id}/deposit-address", s.financial(false, depositAddress))
-	mux.HandleFunc("POST /api/player/deposit-requests", s.financial(false, paymentCommand(false)))
+	mux.HandleFunc("POST /api/player/wallets/{id}/deposit-address", s.payment(false, depositAddress))
+	mux.HandleFunc("POST /api/player/deposit-requests", s.payment(false, paymentCommand(false)))
 	mux.HandleFunc("POST /api/admin/providers/cpay/currencies/refresh", s.refreshCpay)
 	mux.HandleFunc("POST /api/admin/settings/exchange-rates/sync", s.syncRates)
 	mux.HandleFunc("POST /api/public/sessions", s.launch)
 	mux.HandleFunc("POST /api/player/sessions", s.launch)
 	mux.HandleFunc("POST /api/hooks/cpay", s.cpayHook)
-	mux.HandleFunc("POST /api/player/withdrawal-requests", s.financial(false, paymentCommand(true)))
-	mux.HandleFunc("POST /api/admin/withdrawal-requests/{id}/approve", s.financial(true, reviewWithdrawal(true)))
+	mux.HandleFunc("POST /api/player/withdrawal-requests", s.payment(false, paymentCommand(true)))
+	mux.HandleFunc("POST /api/admin/withdrawal-requests/{id}/approve", s.payment(true, reviewWithdrawal(true)))
 	withDelivery := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			h(w, r.WithContext(context.WithValue(r.Context(), deliveryContext{}, s.runtime)))

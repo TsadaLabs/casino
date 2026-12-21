@@ -288,7 +288,7 @@ func (ch loginChallenge) deliver(ctx context.Context, tx pgx.Tx, resend bool) (e
 		return emailResult{}, err
 	}
 	runtime, _ := ctx.Value(deliveryContext{}).(*Options)
-	if runtime == nil || runtime.SendCode == nil || runtime.SendCode(ctx, ch.channel, ch.address, code) != nil {
+	if runtime.deliverCode(ctx, tx, ch.channel, ch.address, code) != nil {
 		return emailResult{}, errLoginDelivery
 	}
 	if resend {

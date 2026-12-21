@@ -57,7 +57,11 @@ func (s apiService) launchProvider(ctx context.Context, uuid string, id int64, i
 	payload := form.Encode()
 	base, merchant := s.runtime.SlotURL, s.runtime.MerchantID
 	headers := slotHeaders(form, key, merchant)
-	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	timeout := s.runtime.ProviderTimeout
+	if timeout == 0 {
+		timeout = 2 * time.Second
+	}
+	client := http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	failed := result{status: 502, code: "provider_launch_failed", message: "Unable to initialize game session with provider."}
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {

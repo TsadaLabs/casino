@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -20,17 +18,17 @@ type cpayClient struct {
 	http                                  *http.Client
 }
 
-func payoutConfig() (*cpayClient, error) {
-	if os.Getenv("CASINO_CPAY_WITHDRAWALS") != "enabled" && os.Getenv("CASINO_CPAY_URL") == "" {
-		return nil, nil
+func payoutSubmit(o *commands.Options) commands.Submit {
+	if !o.Withdrawals || o.PaymentURL == "" || o.PaymentPublic == "" || len(o.PaymentKey) < 32 {
+		return nil
 	}
-	c := &cpayClient{base: strings.TrimRight(os.Getenv("CASINO_CPAY_URL"), "/"), public: os.Getenv("CASINO_CPAY_PUBLIC_KEY"), private: os.Getenv("CASINO_CPAY_PRIVATE_KEY"), password: os.Getenv("CASINO_CPAY_PASSWORD"), sign: os.Getenv("CASINO_CPAY_SIGN")}
-	u, err := url.Parse(c.base)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || c.public == "" || len(c.private) < 32 {
-		return nil, errors.New("invalid payout configuration")
+	timeout := o.ProviderTimeout
+	if timeout == 0 {
+		timeout = 10 * time.Second
 	}
-	c.http = &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return c, nil
+	c := &cpayClient{base: o.PaymentURL, public: o.PaymentPublic, private: o.PaymentKey, password: os.Getenv("CASINO_CPAY_PASSWORD"), sign: os.Getenv("CASINO_CPAY_SIGN"),
+		http: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return c.submit
 }
 func (c *cpayClient) post(ctx context.Context, path, token, key string, body map[string]string, dst any) string {
 	data, err := json.Marshal(body)

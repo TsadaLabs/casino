@@ -144,7 +144,8 @@ func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 		send(w, 404, fields{"message": "Game unavailable."})
 		return
 	}
-	if len(s.runtime.LaunchOrigins) == 0 || s.runtime.SlotURL == "" {
+	key, err := s.slotKey(ctx)
+	if len(s.runtime.LaunchOrigins) == 0 || err != nil || key == "" {
 		invalid(w, "game_id", "Slotegrator provider config is not available.")
 		return
 	}
@@ -161,15 +162,6 @@ func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 	// Match the existing pending row when there is no active provider link.
 	if errors.Is(err, pgx.ErrNoRows) {
 		invalid(w, "game_id", "Selected game is not linked to an active game provider.")
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	key, err := s.slotKey(ctx)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && key == "") {
-		invalid(w, "game_id", "Slotegrator provider config is not available.")
 		return
 	}
 	if err != nil {

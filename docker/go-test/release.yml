@@ -1,6 +1,13 @@
 # This overlay only runs against disposable data on the isolated candidate network.
 services:
+  casino-worker:
+    environment:
+      CASINO_PROVIDER_MASTER_KEY:
+      CASINO_SLOT_URL: https://slots.example.test/api/v1
   casino-api:
+    environment:
+      CASINO_PROVIDER_MASTER_KEY:
+      CASINO_SLOT_URL: https://slots.example.test/api/v1
     build: {context: ./apps/api-go, target: runtime}
   casino-admin:
     build: {context: ., dockerfile: docker/admin/Dockerfile.prod}

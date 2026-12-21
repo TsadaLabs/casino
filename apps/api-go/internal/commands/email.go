@@ -142,7 +142,7 @@ func (ch emailChallenge) issue(ctx context.Context, tx pgx.Tx, now int64) (email
 		return emailResult{}, err
 	}
 	runtime, _ := ctx.Value(deliveryContext{}).(*Options)
-	if runtime == nil || runtime.SendCode == nil || runtime.SendCode(ctx, "email", ch.address, code) != nil {
+	if runtime.deliverCode(ctx, tx, "email", ch.address, code) != nil {
 		return emailResult{}, errLoginDelivery
 	}
 	if ch.purpose == "admin" {

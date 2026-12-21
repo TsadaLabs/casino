@@ -59,27 +59,27 @@ func (s apiService) oauth(w http.ResponseWriter, r *http.Request) {
 		reject("Unsupported OAuth provider.")
 		return
 	}
-	var client string
 	callbackURL := api + "/api/player/oauth/" + provider + "/callback"
-	o := s.runtime.OAuth[provider]
-	if api == "" || s.runtime.PlayerOrigin == "" || o.ID == "" || o.Secret == "" {
-		reject("OAuth provider is not configured.")
-		return
-	}
-	err = s.main.QueryRow(ctx, `SELECT config #>> '{oauth,client_id}' FROM providers WHERE type='auth' AND is_active AND slug=$1 AND config #>> '{oauth,provider}'=$2`, provider+"-oauth", provider).Scan(&client)
-	if client != o.ID {
-		reject("OAuth provider is not configured.")
-		return
-	}
-
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && strings.TrimSpace(client) == "" {
-		reject("OAuth provider is not configured.")
-		return
-	}
+	settings, err := s.runtime.settings(ctx, s.main, provider+"-oauth")
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	if api == "" || s.runtime.PlayerOrigin == "" || !settings.active || !settings.ready() {
+		reject("OAuth provider is not configured.")
+		return
+	}
+	client := settings.identity
+	if !settings.stored {
+		var matches bool
+		err = s.main.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM providers WHERE id=$1 AND is_active AND config #>> '{oauth,provider}'=$2 AND config #>> '{oauth,client_id}'=$3)`, settings.id, provider, client).Scan(&matches)
+		if err != nil || !matches {
+			reject("OAuth provider is not configured.")
+			return
+		}
+	}
+	o := OAuthClient{ID: client, Secret: settings.secret}
+
 	if !callback {
 		intent = q.Get("intent")
 		if intent == "" {
@@ -145,7 +145,7 @@ func (s apiService) oauth(w http.ResponseWriter, r *http.Request) {
 	}
 	var sub, email string
 	var avatar *string
-	sub, email, avatar, err = s.runtime.OAuth[provider].profile(ctx, provider, q.Get("code"), callbackURL)
+	sub, email, avatar, err = o.profile(ctx, provider, q.Get("code"), callbackURL)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		reject("OAuth token exchange failed.")

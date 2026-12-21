@@ -166,7 +166,11 @@ func (a *app) consume(ctx context.Context, q queue, stream, consumer string) err
 }
 func (a *app) runJob(ctx context.Context, q queue, id int64) error {
 	if q.name == "payments" {
-		return commands.ExecutePayment(ctx, q.db, id, a.submit)
+		options, err := a.feeds.WithProvider(ctx, q.db, "cpay")
+		if err != nil {
+			return err
+		}
+		return commands.ExecutePayment(ctx, q.db, id, payoutSubmit(options))
 	}
 	return pgx.BeginFunc(ctx, q.db, func(tx pgx.Tx) error {
 		var kind, phase string
@@ -232,7 +236,13 @@ func (a *app) hourly(ctx context.Context) {
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		for _, task := range []string{"rates", "catalog"} {
-			if task == "rates" && a.rates == "" || task == "catalog" && a.feeds.GamingURL == "" {
+			if task == "catalog" && a.feeds.GamingURL == "" {
+				var configured bool
+				if err := a.main.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM providers p JOIN provider_credentials pc ON pc.provider_id=p.id WHERE p.slug='gamingdbx' AND p.is_active AND pc.name='api_key' AND pc.value LIKE 'gcm1:%')`).Scan(&configured); err != nil || !configured {
+					continue
+				}
+			}
+			if task == "rates" && a.rates == "" {
 				continue
 			}
 			err := pgx.BeginFunc(ctx, a.main, func(tx pgx.Tx) error {

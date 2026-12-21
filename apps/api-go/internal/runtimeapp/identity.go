@@ -40,7 +40,7 @@ func (a *app) limit(r *http.Request) bool {
 
 // An OTP is delivered only over authenticated TLS. Keep credentials, recipient
 // and message out of request logs and queue diagnostics.
-func sendCode(ctx context.Context, channel, address string, code []byte) error {
+func sendCode(ctx context.Context, channel, address string, code []byte, resendKey string) error {
 	unavailable := errors.New("delivery unavailable")
 	if channel == "phone" {
 		base, err := providerBase(os.Getenv("TERMII_BASE_URL"))
@@ -61,7 +61,7 @@ func sendCode(ctx context.Context, channel, address string, code []byte) error {
 	host, _, err := net.SplitHostPort(addr)
 	from := os.Getenv("MAIL_FROM_ADDRESS")
 	user, password := os.Getenv("CASINO_SMTP_USER"), os.Getenv("CASINO_SMTP_PASSWORD")
-	if os.Getenv("CASINO_RESEND_KEY") == "" && (err != nil || user == "" || password == "") {
+	if resendKey == "" && (err != nil || user == "" || password == "") {
 		return unavailable
 	}
 	for _, v := range []string{address, from} {
@@ -70,7 +70,7 @@ func sendCode(ctx context.Context, channel, address string, code []byte) error {
 			return unavailable
 		}
 	}
-	if key := os.Getenv("CASINO_RESEND_KEY"); key != "" {
+	if key := resendKey; key != "" {
 		return sendMessage(ctx, deliveryClient(), "https://api.resend.com/emails", key, map[string]any{"from": from, "to": []string{address}, "subject": "Verification code", "text": "Your verification code is " + string(code) + "."})
 	}
 	d := tls.Dialer{Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}, NetDialer: &net.Dialer{Timeout: 4 * time.Second}}

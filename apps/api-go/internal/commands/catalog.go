@@ -114,7 +114,7 @@ func (s apiService) catalogMutation(w http.ResponseWriter, r *http.Request, res 
 				return err
 			}
 		}
-		if res.table == "providers" && !create {
+		if res.table == "providers" && r.Method == "DELETE" {
 			if err := checkLocalProvider(ctx, tx, id); err != nil {
 				return err
 			}
@@ -178,6 +178,9 @@ func (s apiService) catalogMutation(w http.ResponseWriter, r *http.Request, res 
 			return err
 		}
 		result, err = pgx.CollectExactlyOneRow(rows, pgx.RowToMap)
+		if err == nil && res.table == "providers" {
+			s.runtime.ProviderDefaults().Apply(result)
+		}
 		return err
 	})
 	var rejection *catalogError

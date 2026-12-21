@@ -95,6 +95,48 @@ try {
       }
     }
     console.log('PASS admin shows all eight disabled provider cards by type')
+    await cards.filter({ hasText: 'GamingDBX' }).click()
+    const saveProvider = dashboard.getByRole('button', { name: 'Save provider' })
+    const testProvider = dashboard.getByRole('button', { name: 'Test connection' })
+    const keyField = dashboard.getByLabel('API key', { exact: true })
+    await keyField.waitFor({ timeout: 10000 })
+    assert.ok(await testProvider.isDisabled())
+    await dashboard.getByLabel('Timeout (seconds)').fill('121')
+    await saveProvider.click()
+    await dashboard.getByText('Timeout must be between 1 and 120 seconds.').waitFor({ timeout: 8000 })
+    await dashboard.getByLabel('Timeout (seconds)').fill('14')
+    await keyField.fill('synthetic-browser-fixture')
+    await saveProvider.click()
+    await dashboard.getByText('API key saved', { exact: true }).waitFor({ timeout: 8000 })
+    assert.equal(await keyField.inputValue(), '')
+    await dashboard.reload({ waitUntil: 'networkidle' })
+    await dashboard.getByText('API key saved', { exact: true }).waitFor({ timeout: 8000 })
+    assert.equal(await keyField.inputValue(), '')
+    assert.equal(await dashboard.getByLabel('Timeout (seconds)').inputValue(), '14')
+    assert.ok(await testProvider.isEnabled())
+    await saveProvider.click()
+    await dashboard.getByText('Provider updated successfully.').waitFor({ timeout: 8000 })
+    console.log('PASS GamingDBX validation, saved credential, reload and blank-key update')
+    for (const [name, field, identity] of [
+      ['Slotegrator', 'Merchant Key', 'Merchant ID'],
+      ['CPAY', 'Private Key', 'Public Key'],
+      ['Google OAuth', 'Client Secret', 'Client ID'],
+      ['Facebook OAuth', 'Client Secret', 'Client ID'],
+      ['Resend', 'API Key', null],
+    ]) {
+      await dashboard.goto(admin + '/providers', { waitUntil: 'networkidle' })
+      await cards.filter({ has: dashboard.getByText(name, { exact: true }) }).click()
+      if (identity) await dashboard.getByLabel(identity, { exact: true }).fill('test-id')
+      const secret = dashboard.getByLabel(field, { exact: true })
+      await secret.fill('synthetic-browser-credential-fixture')
+      await saveProvider.click()
+      await dashboard.getByText('Credentials saved', { exact: true }).waitFor({ timeout: 8000 })
+      assert.equal(await secret.inputValue(), '')
+      await dashboard.reload({ waitUntil: 'networkidle' })
+      await dashboard.getByText('Credentials saved', { exact: true }).waitFor({ timeout: 8000 })
+      assert.equal(await secret.inputValue(), '')
+      console.log('PASS ' + name + ' credential saved and hidden after reload')
+    }
     await dashboard.goto(admin + '/settings/updates', { waitUntil: 'networkidle' })
     await dashboard.getByText('Dashboard updates are disabled on this installation.').waitFor({ timeout: 10000 })
     assert.equal(await dashboard.getByText('Check for updates').count(), 0)

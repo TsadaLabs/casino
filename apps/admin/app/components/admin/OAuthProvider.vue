@@ -170,6 +170,7 @@ const saveProvider = () => {
             id="oauth-client-secret"
             v-model="clientSecret"
             type="password"
+            autocomplete="new-password"
             placeholder="Leave empty to keep current secret"
             class="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500"
           >

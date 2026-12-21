@@ -22,11 +22,12 @@ func unsupportedProvider() error {
 
 func checkLocalProvider(ctx context.Context, tx pgx.Tx, id int64) error {
 	var locked bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM provider_credentials WHERE provider_id=$1)", id).Scan(&locked); err != nil {
+	var slug string
+	if err := tx.QueryRow(ctx, "SELECT slug,EXISTS(SELECT 1 FROM provider_credentials WHERE provider_id=$1) FROM providers WHERE id=$1", id).Scan(&slug, &locked); err != nil {
 		return err
 	}
-	if locked {
-		return badCommand(409, "This provider has managed credentials.")
+	if locked || integrations[slug].section != "" {
+		return badCommand(409, "This provider is managed. Disable it instead of deleting it.")
 	}
 	return nil
 }
@@ -59,32 +60,8 @@ func providerPatch(ctx context.Context, tx pgx.Tx, id int64, in fields) (fields,
 		}
 		switch key {
 		case "config":
-			cfg, ok := value.(map[string]any)
-			if !ok {
-				bad("must be an array")
-				continue
-			}
-
-			// Credentials belong to operator configuration. Refuse all private
-			// fields even if a client sends a masked value back.
-			if _, has := cfg["oauth"]; has || len(cfg) == 0 {
-				if len(cfg) > 1 {
-					return nil, validationError("config", "Invalid provider configuration.")
-				}
-				section, _ := cfg["oauth"].(map[string]any)
-				for k := range section {
-					if k != "provider" && k != "client_id" {
-						return nil, validationError("config", "Manage credentials through the operator configuration.")
-					}
-				}
-			} else if err := validateLocalConfig(cfg, &v); err != nil {
-				return nil, validationError("config", "Manage credentials through the operator configuration.")
-			}
-			raw, err := json.Marshal(cfg)
-			if err != nil {
-				return nil, err
-			}
-			patch[key] = string(raw)
+			// Validate against the locked provider identity after scalar validation.
+			continue
 		case "sort_order":
 			n, err := strconv.ParseInt(fmt.Sprint(value), 10, 32)
 			if err != nil {
@@ -145,29 +122,50 @@ func providerPatch(ctx context.Context, tx pgx.Tx, id int64, in fields) (fields,
 		return nil, badCommand(503, "Missing provider settings.")
 	}
 	slug, _ := patch["slug"].(string)
-	if id != 0 && slug == "" {
-		if err := tx.QueryRow(ctx, "SELECT slug FROM providers WHERE id=$1", id).Scan(&slug); err != nil {
+	if id != 0 {
+		var previous string
+		var active bool
+		if err := tx.QueryRow(ctx, "SELECT slug,is_active FROM providers WHERE id=$1", id).Scan(&previous, &active); err != nil {
 			return nil, err
 		}
-	}
-	if slug == "gamingdbx" && patch["is_active"] == true && (options.GamingKey == "" || options.GamingURL == "") {
-		return nil, validationError("config.gamingdbx.api_key", "Configure the GamingDBX API key before enabling the provider.")
-	}
-	if slug == "google-oauth" || slug == "facebook-oauth" {
-		name := strings.TrimSuffix(slug, "-oauth")
-		client := options.OAuth[name]
-		if patch["is_active"] == true && (client.ID == "" || client.Secret == "") {
-			return nil, validationError("config.oauth", "OAuth provider is not configured.")
+		if slug == "" {
+			slug = previous
 		}
-		raw, err := json.Marshal(fields{"oauth": fields{"provider": name, "client_id": client.ID}})
+		spec, managed := integrations[previous]
+		if slug != previous && (managed || integrations[slug].section != "") {
+			return nil, validationError("slug", "Built-in provider identifiers cannot be changed.")
+		}
+		if managed {
+			if kind, ok := patch["type"]; ok && kind != spec.kind {
+				return nil, validationError("type", "Invalid provider type.")
+			}
+			if enabled, ok := patch["is_active"].(bool); ok {
+				active = enabled
+			}
+			if err := options.editIntegration(ctx, tx, id, slug, active, in, patch); err != nil {
+				return nil, err
+			}
+			return patch, nil
+		}
+		if err := checkLocalProvider(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	} else if integrations[slug].section != "" {
+		return nil, validationError("slug", "Use the installed provider to configure this integration.")
+	}
+	if value, present := in["config"]; present {
+		cfg, ok := value.(map[string]any)
+		if !ok || (len(cfg) > 0 && validateLocalConfig(cfg, &v) != nil) {
+			return nil, validationError("config", "Invalid provider configuration.")
+		}
+		if err := v.err(); err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(cfg)
 		if err != nil {
 			return nil, err
 		}
 		patch["config"] = string(raw)
-	} else if config, ok := in["config"].(map[string]any); ok {
-		if _, exists := config["oauth"]; exists {
-			return nil, validationError("config", "Invalid provider configuration.")
-		}
 	}
 	return patch, nil
 }

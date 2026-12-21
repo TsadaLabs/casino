@@ -75,10 +75,15 @@ func (s apiService) refreshCpay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
+	options, e := s.runtime.WithProvider(ctx, s.main, "cpay")
+	if e != nil {
+		fail(w, e)
+		return
+	}
+	ctx = context.WithValue(ctx, deliveryContext{}, options)
 
 	var provider int64
-	key := s.runtime.PaymentKey
+	key := options.PaymentKey
 	err := s.main.QueryRow(ctx, `SELECT id FROM providers WHERE slug='cpay' AND type='payment' AND is_active`).Scan(&provider)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

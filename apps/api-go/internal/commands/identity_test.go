@@ -38,7 +38,7 @@ func TestIsolatedIdentity(t *testing.T) {
 	defer db.Close()
 	var code string
 	var mux routeaudit.Mux
-	Register(&mux, db, nil, Options{SendCode: func(_ context.Context, _, _ string, b []byte) error { code = string(b); return nil }})
+	Register(&mux, db, nil, Options{SendCode: func(_ context.Context, _, _ string, b []byte, _ string) error { code = string(b); return nil }})
 	type result struct {
 		status int
 		data   fields

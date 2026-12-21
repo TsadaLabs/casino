@@ -19,6 +19,10 @@ case "$1" in
   api|worker|scheduler)
     CASINO_WRITE_DSN="$(database_url writer)"
     export CASINO_WRITE_DSN
+    if [ "$1" != scheduler ]; then
+      CASINO_PROVIDER_MASTER_KEY="$(cat /local/writer/provider-key)"
+      export CASINO_PROVIDER_MASTER_KEY
+    fi
     ;;
 esac
 case "$1" in

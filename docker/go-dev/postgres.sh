@@ -14,4 +14,9 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
   test "${#POSTGRES_PASSWORD}" -eq 64
   export POSTGRES_PASSWORD
 fi
+# Keep the development encryption key across database container rebuilds.
+if [ ! -s /local/writer/provider-key ]; then
+  (umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > /local/writer/provider-key)
+  chmod 0444 /local/writer/provider-key
+fi
 exec docker-entrypoint.sh "$@"

@@ -48,6 +48,7 @@ func notFound(w http.ResponseWriter, model string) {
 
 // All SQL fragments are internal constants. Request values are always bound.
 func (api catalog) list(w http.ResponseWriter, r *http.Request, p page, sql, column string, args ...any) {
+	providers := strings.HasPrefix(sql, catalogsql.ProviderSelect)
 	if p.backwards {
 		sql += " AND " + column + " < $1 ORDER BY " + column + " DESC"
 	} else {
@@ -58,6 +59,11 @@ func (api catalog) list(w http.ResponseWriter, r *http.Request, p page, sql, col
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	if providers {
+		for _, row := range rows {
+			api.providers.Apply(row)
+		}
 	}
 	p.send(w, r, rows)
 }

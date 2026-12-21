@@ -24,6 +24,10 @@ const overlay = `services:
     volumes: ["./bridge:/run/casino:ro"]
     environment:
       CASINO_UPDATE_OWNER:
+      CASINO_PROVIDER_MASTER_KEY:
+  casino-worker:
+    environment:
+      CASINO_PROVIDER_MASTER_KEY:
   casino-websocket:
     ports: ["127.0.0.1:18081:8080"]
   casino-player:

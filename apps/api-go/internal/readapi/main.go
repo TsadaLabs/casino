@@ -7,12 +7,14 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"open-casino/api-go/internal/catalogsql"
 	"open-casino/api-go/internal/routeaudit"
 )
 
 type routeMux = routeaudit.Mux
 
 type catalog struct {
+	providers catalogsql.ProviderDefaults
 	db, slots *pgxpool.Pool
 	cache     *bootstrapCache
 }
@@ -47,7 +49,11 @@ func (api catalog) languages(w http.ResponseWriter, r *http.Request) {
 }
 
 func Register(mux *routeMux, db, slots *pgxpool.Pool) {
-	api := catalog{db: db, slots: slots, cache: &bootstrapCache{}}
+	RegisterWithProviders(mux, db, slots, nil)
+}
+
+func RegisterWithProviders(mux *routeMux, db, slots *pgxpool.Pool, providers catalogsql.ProviderDefaults) {
+	api := catalog{db: db, slots: slots, cache: &bootstrapCache{}, providers: providers}
 	api.register(mux)
 }
 

@@ -80,7 +80,6 @@ const baseUrl = ref('')
 const publicKey = ref('')
 const privateKey = ref('')
 const timeout = ref(10)
-const verifySsl = ref(true)
 
 const applyProvider = (value: Provider) => {
   name.value = value.name
@@ -92,11 +91,10 @@ const applyProvider = (value: Provider) => {
   slug.value = value.slug
   type.value = value.type
   isActive.value = value.is_active
-  baseUrl.value = value.config?.cpay?.base_url ?? ''
+  baseUrl.value = value.config?.cpay?.base_url ?? 'https://api.cpay.world'
   publicKey.value = value.config?.cpay?.public_key ?? ''
   privateKey.value = ''
   timeout.value = value.config?.cpay?.timeout ?? 10
-  verifySsl.value = value.config?.cpay?.verify_ssl ?? true
 }
 
 watch(
@@ -112,7 +110,7 @@ const saveProvider = () => {
     base_url: baseUrl.value,
     public_key: publicKey.value,
     timeout: timeout.value,
-    verify_ssl: verifySsl.value,
+    verify_ssl: true,
   }
 
   if (privateKey.value.trim() !== '') {
@@ -170,7 +168,6 @@ const saveProvider = () => {
       :public-key="publicKey"
       :private-key="privateKey"
       :timeout="timeout"
-      :verify-ssl="verifySsl"
       :is-saving="isSaving"
       @update:is-active="isActive = $event"
       @update:display-name="displayName = $event"
@@ -182,7 +179,6 @@ const saveProvider = () => {
       @update:public-key="publicKey = $event"
       @update:private-key="privateKey = $event"
       @update:timeout="timeout = $event"
-      @update:verify-ssl="verifySsl = $event"
       @save="saveProvider"
     />
 

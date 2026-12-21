@@ -11,7 +11,7 @@ import (
 )
 
 // All paths are constants owned by the contract handlers. Never follow
-// redirects or use provider URLs from requests or database configuration.
+// redirects. Database endpoints must pass the provider allowlist.
 func providerList(ctx context.Context, base, path string, headers map[string]string) ([]any, error) {
 	var data []any
 	err := providerJSON(ctx, base, http.MethodGet, path, nil, headers, 3, &data)
@@ -25,7 +25,11 @@ func providerJSON(ctx context.Context, base, method, path string, payload []byte
 	if base == "" {
 		return errors.New("provider not configured")
 	}
-	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	timeout := 2 * time.Second
+	if o, _ := ctx.Value(deliveryContext{}).(*Options); o != nil && o.ProviderTimeout > 0 {
+		timeout = o.ProviderTimeout
+	}
+	client := http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for attempt := 0; attempt < attempts; attempt++ {
 		if attempt > 0 {
 			select {

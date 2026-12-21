@@ -32,7 +32,7 @@ Live games, payments and message delivery depend on the operator's provider arra
 
 [Go](apps/api-go) runs five commands from one image. The API, WebSocket service, scheduler and worker share a pair of dedicated PostgreSQL databases and a private Redis instance. The migration command owns schema setup. Only the API can request an update through the optional host agent. Neither client has Docker access.
 
-For a signed installation use the [Go operator guide](docs/go-runtime.md). [Stable v0.3.0](https://github.com/TsadaLabs/casino/releases/tag/v0.3.0) supports fresh installations and updates from operator-managed Go RC1 through RC5 installations. Upgrading from RC1 through RC4 ends existing sessions. Laravel installations require a separate fresh setup. There is no data import. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference).
+For a signed installation use the [Go operator guide](docs/go-runtime.md). [Stable v0.3.1](https://github.com/TsadaLabs/casino/releases/tag/v0.3.1) supports fresh installations and updates from operator-managed v0.3.0 and its release candidates. See [provider credentials](docs/go-runtime.md#provider-credentials) before enabling dashboard key management. Upgrading from RC1 through RC4 ends existing sessions. Laravel installations require a separate fresh setup. There is no data import. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference).
 
 ## Run locally
 
@@ -56,7 +56,7 @@ On the first start, PostgreSQL provisions empty main and Slotegrator databases. 
 docker compose exec -T postgres cat /local/owner/admin-password | pbcopy
 ```
 
-On other systems, replace `pbcopy` with a local clipboard utility. Change the initial password after login. Provider credentials and live payouts are disabled in this local stack. The `reverb` network alias points to Go for compatibility with the clients.
+On other systems, replace `pbcopy` with a local clipboard utility. Change the initial password after login. Use only synthetic provider credentials locally. The development stack generates a persistent encryption key in the writer volume and keeps live withdrawals disabled. The `reverb` network alias points to Go for compatibility with the clients.
 
 Use `make dev-down` to stop the stack. Preserve the PostgreSQL data and credential volumes together. Restart with `make dev-up` to apply new migrations and rebuild changed code.
 

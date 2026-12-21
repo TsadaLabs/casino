@@ -23,10 +23,10 @@ import (
 )
 
 type app struct {
-	feeds                           commands.Options
-	proxy                           []netip.Prefix
-	rates                           string
-	submit                          commands.Submit
+	feeds commands.Options
+	proxy []netip.Prefix
+	rates string
+
 	main, slots, reader, slotReader *pgxpool.Pool
 	redis                           *redis.Client
 	key, secret, stream             string
@@ -173,36 +173,35 @@ func Run(ctx context.Context, mode string) error {
 		}
 	}
 	if mode == "scheduler" {
-		a.feeds.GamingURL, err = providerBase(os.Getenv("CASINO_GAMINGDBX_URL"))
+		a.feeds.GamingURL, err = commands.ProviderURL(os.Getenv("CASINO_GAMINGDBX_URL"))
 		if err != nil {
 			return &failure{"GamingDBX endpoint", err}
 		}
 		return a.schedule(ctx)
 	}
-	var paymentKey, paymentBase, paymentPublic string
+
 	if mode == "worker" || mode == "api" {
-		a.feeds.SlotURL, err = providerBase(os.Getenv("CASINO_SLOT_URL"))
+		a.feeds.SlotURL, err = commands.ProviderURL(os.Getenv("CASINO_SLOT_URL"))
 		if err != nil {
 			return &failure{"games endpoint", err}
 		}
 		a.feeds.MerchantID = os.Getenv("CASINO_SLOT_MERCHANT")
 		a.feeds.MerchantKey = os.Getenv("CASINO_SLOT_KEY")
-		a.feeds.GamingURL, err = providerBase(os.Getenv("CASINO_GAMINGDBX_URL"))
+		a.feeds.GamingURL, err = commands.ProviderURL(os.Getenv("CASINO_GAMINGDBX_URL"))
 		if err != nil {
 			return &failure{"GamingDBX endpoint", err}
 		}
 		a.feeds.GamingKey = os.Getenv("CASINO_GAMINGDBX_KEY")
-		client, err := payoutConfig()
+		a.feeds.ProviderCipher, err = commands.ProviderCipher(os.Getenv("CASINO_PROVIDER_MASTER_KEY"))
 		if err != nil {
-			return &failure{"payout configuration", err}
+			return &failure{"provider encryption key", err}
 		}
-		if client != nil {
-			if os.Getenv("CASINO_CPAY_WITHDRAWALS") == "enabled" {
-				a.submit = client.submit
-			}
-			paymentKey = client.private
-			paymentBase = client.base
-			paymentPublic = client.public
+		a.feeds.Withdrawals = os.Getenv("CASINO_CPAY_WITHDRAWALS") == "enabled"
+		a.feeds.PaymentURL, err = providerBase(os.Getenv("CASINO_CPAY_URL"))
+		a.feeds.PaymentPublic = os.Getenv("CASINO_CPAY_PUBLIC_KEY")
+		a.feeds.PaymentKey = os.Getenv("CASINO_CPAY_PRIVATE_KEY")
+		if err != nil || ((a.feeds.PaymentPublic != "" || a.feeds.PaymentKey != "") && (a.feeds.PaymentURL == "" || a.feeds.PaymentPublic == "" || len(a.feeds.PaymentKey) < 32)) {
+			return &failure{"payout configuration", err}
 		}
 	}
 	if mode == "worker" {
@@ -251,7 +250,7 @@ func Run(ctx context.Context, mode string) error {
 				destinations[base] = true
 			}
 		}
-		readapi.Register(mux, a.reader, a.slotReader)
+
 		public, err := providerBase(os.Getenv("CASINO_PUBLIC_API_URL"))
 		if err != nil {
 			return &failure{"public API URL", err}
@@ -270,11 +269,12 @@ func Run(ctx context.Context, mode string) error {
 		options.Version = os.Getenv("CASINO_VERSION")
 		options.UpdateOwner = os.Getenv("CASINO_UPDATE_OWNER")
 		options.LaunchOrigins, options.RatesURL = destinations, a.rates
-		options.PaymentURL, options.PaymentPublic, options.PaymentKey = paymentBase, paymentPublic, paymentKey
-		options.Withdrawals = a.submit != nil
-		options.SandboxDeposits = os.Getenv("CASINO_SANDBOX_DEPOSITS") == "enabled" && !options.Withdrawals && paymentBase == "" && options.SlotURL == ""
+		options.ResendKey = os.Getenv("CASINO_RESEND_KEY")
+
+		options.SandboxDeposits = os.Getenv("CASINO_SANDBOX_DEPOSITS") == "enabled" && !options.Withdrawals && options.PaymentURL == "" && options.SlotURL == ""
 		options.TrackingToken = os.Getenv("CASINO_TRACKING_TOKEN")
 		options.Authorize, options.SendCode = a.authorize, sendCode
+		readapi.RegisterWithProviders(mux, a.reader, a.slotReader, options.ProviderDefaults())
 		commands.Register(mux, a.main, a.slots, options)
 	} else {
 		mux.HandleFunc("GET /app/{key}", a.websocket(ctx))

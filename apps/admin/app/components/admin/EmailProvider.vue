@@ -45,7 +45,7 @@ const applyProvider = (value: Provider) => {
   slug.value = value.slug
   type.value = value.type
   isActive.value = value.is_active
-  resendApiKey.value = value.config?.resend?.api_key ?? ''
+  resendApiKey.value = ''
 }
 
 watch(
@@ -137,11 +137,12 @@ const saveProvider = () => {
             id="resend-api-key"
             v-model="resendApiKey"
             type="password"
+            autocomplete="new-password"
             placeholder="Leave empty to keep current key"
             class="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500"
           >
           <p class="text-xs text-zinc-500">
-            Your Resend API key (starts with <span class="font-mono text-zinc-400">re_</span>). Saved keys are shown masked and will be kept unless you replace them.
+            Your Resend API key (starts with <span class="font-mono text-zinc-400">re_</span>). Leave the field blank to keep the current key.
             <a
               href="https://resend.com/docs/api-reference/api-keys"
               target="_blank"

@@ -126,8 +126,13 @@ func TestRouteContracts(t *testing.T) {
 	}
 	isolated(t)
 	s := suite{db: contractDB(t, "writer", "main")}
-	readapi.Register(&s.m, contractDB(t, "reader", "main"), contractDB(t, "reader", "slots"))
-	commands.Register(&s.m, s.db, contractDB(t, "writer", "slots"), commands.Options{PublicAPI: "https://api.example.test", PlayerOrigin: "https://player.example.test"})
+	key, err := commands.ProviderCipher(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := commands.Options{PublicAPI: "https://api.example.test", PlayerOrigin: "https://player.example.test", ProviderCipher: key, SlotURL: "https://slots.example.test/api/v1"}
+	readapi.RegisterWithProviders(&s.m, contractDB(t, "reader", "main"), contractDB(t, "reader", "slots"), opts.ProviderDefaults())
+	commands.Register(&s.m, s.db, contractDB(t, "writer", "slots"), opts)
 	s.admin = s.session(t, "admin")
 	s.player = s.session(t, "player")
 	for _, line := range strings.Split(strings.TrimSpace(contracts), "\n") {
@@ -176,6 +181,7 @@ func TestRouteContracts(t *testing.T) {
 		}
 	})
 	t.Run("domain", func(t *testing.T) { s.domain(t) })
+	t.Run("encrypted provider settings", func(t *testing.T) { s.providerSettings(t, opts) })
 	s.regressions(t)
 }
 func (s *suite) domain(t *testing.T) {

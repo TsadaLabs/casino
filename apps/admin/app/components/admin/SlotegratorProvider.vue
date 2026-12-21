@@ -77,7 +77,6 @@ const slotegratorBaseUrl = ref('')
 const slotegratorMerchantId = ref('')
 const slotegratorMerchantKey = ref('')
 const slotegratorTimeout = ref(10)
-const slotegratorVerifySsl = ref(true)
 
 const applyProvider = (value: Provider) => {
   name.value = value.name
@@ -89,7 +88,6 @@ const applyProvider = (value: Provider) => {
   slotegratorMerchantId.value = value.config?.slotegrator?.merchant_id ?? ''
   slotegratorMerchantKey.value = ''
   slotegratorTimeout.value = value.config?.slotegrator?.timeout ?? 10
-  slotegratorVerifySsl.value = value.config?.slotegrator?.verify_ssl ?? true
 }
 
 watch(
@@ -105,7 +103,7 @@ const saveProvider = () => {
     base_url: slotegratorBaseUrl.value,
     merchant_id: slotegratorMerchantId.value,
     timeout: slotegratorTimeout.value,
-    verify_ssl: slotegratorVerifySsl.value,
+    verify_ssl: true,
   }
 
   if (slotegratorMerchantKey.value.trim() !== '') {
@@ -224,6 +222,7 @@ const saveProvider = () => {
               id="slot-merchant-key"
               v-model="slotegratorMerchantKey"
               type="password"
+              autocomplete="new-password"
               placeholder="Leave empty to keep current key"
               class="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white"
             >
@@ -244,10 +243,10 @@ const saveProvider = () => {
           <div class="flex items-center justify-between rounded-md border border-zinc-800 bg-zinc-900 px-4 py-3">
             <div>
               <p class="text-sm font-medium text-zinc-200">Verify SSL</p>
-              <p class="text-xs text-zinc-500">Enable TLS certificate verification</p>
+              <p class="text-xs text-zinc-500">TLS certificate verification is required.</p>
             </div>
             <input
-              v-model="slotegratorVerifySsl"
+              checked disabled
               type="checkbox"
               class="h-4 w-4 rounded border-zinc-700 bg-zinc-800 text-amber-500"
             >

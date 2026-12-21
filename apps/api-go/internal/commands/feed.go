@@ -59,17 +59,23 @@ func (o Options) FeedPage(ctx context.Context, tx pgx.Tx, main *pgxpool.Pool, ki
 		return nil
 	}
 	if kind == "catalog" {
-		return o.catalogPage(ctx, tx, id, page)
+		options, e := o.WithProvider(ctx, tx, "gamingdbx")
+		if e != nil {
+			return e
+		}
+		return options.catalogPage(context.WithValue(ctx, deliveryContext{}, options), tx, id, page)
 	}
+	options, e := o.WithProvider(ctx, main, "slotegrator")
+	if e != nil {
+		return e
+	}
+	o = *options
+	ctx = context.WithValue(ctx, deliveryContext{}, options)
 	var resource string
 	if err = tx.QueryRow(ctx, "SELECT resource FROM slotegrator_sync_runs WHERE id=$1 AND current_page=$2", id, page).Scan(&resource); err != nil {
 		return err
 	}
-	var enabled bool
-	if err = main.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM providers WHERE slug='slotegrator' AND type='game' AND is_active)").Scan(&enabled); err != nil {
-		return err
-	}
-	if !enabled || o.MerchantID == "" || o.MerchantKey == "" || o.SlotURL == "" {
+	if o.MerchantID == "" || o.MerchantKey == "" || o.SlotURL == "" {
 		return invalidPage
 	}
 	var processed, total int

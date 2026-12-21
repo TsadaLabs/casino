@@ -5,19 +5,19 @@ Use Linux with Docker Compose v2 and a trusted source checkout. The `./casino` l
 ## Prepare a fresh host
 
 1. Provision two empty PostgreSQL 17 databases on one cluster, an owner with schema privileges, distinct read and write login roles and a dedicated Redis instance. These services must be reachable from the Compose network. Use a dedicated host or reserve Compose project `casino-go` on this daemon.
-2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep provider credentials on the operator host.
+2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep the provider encryption key on the operator host and in a separate protected backup.
 3. Choose a unique WebSocket secret and a bootstrap password of 12–72 bytes. Set actual HTTPS player and API URLs, exact browser origins and a WebSocket hostname. Keep external traffic closed until health and login checks succeed.
-4. Verify the signed manifest and configuration, then install stable v0.3.0. Use a separate installation for the Go runtime. The operator cannot upgrade a Laravel installation or import its data.
+4. Verify the signed manifest and configuration, then install stable v0.3.1. Use a separate installation for the Go runtime. The operator cannot upgrade a Laravel installation or import its data.
 
 ```bash
-./casino plan --version v0.3.0
-./casino setup --version v0.3.0
+./casino plan --version v0.3.1
+./casino setup --version v0.3.1
 ./casino status
 ```
 
 All commands accept `--root DIR`. To verify offline metadata, provide `--bundle DIR` containing `go-release.json`, `go-release.json.sig` and `go-candidate.yaml` alongside the exact `--version`. Installation pulls the three signed image digests from GHCR. The operator requires the exact embedded template. Changing that template or verification key requires a reviewed operator upgrade.
 
-For an operator-managed Go RC1 through RC5 installation, use `./casino plan --version v0.3.0` and then `./casino update --version v0.3.0` during a maintenance window. Everyone must sign in again when upgrading from RC1 through RC4. RC5 already includes the session migration.
+For an operator-managed v0.3.0 installation or one of its release candidates, use `./casino plan --version v0.3.1` and then `./casino update --version v0.3.1` during a maintenance window. Everyone must sign in again when upgrading from RC1 through RC4. RC5 already includes the session migration.
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
 
@@ -41,7 +41,7 @@ The host operator built from this checkout supports three optional settings in `
 
 ### Dashboard update channels
 
-Channel selection requires the RC4 host operator or later. Managed RC4 and RC5 installations can install v0.3.0 from **Settings → Updates** on Stable or Preview. For older agents, stop the idle agent, run the plan and update from the v0.3.0 checkout, install the newly built host binary and restart the agent using the existing installation root. Check that the dashboard reports the expected version and owner.
+Channel selection requires the RC4 host operator or later. Managed RC4, RC5 and v0.3.0 installations can install v0.3.1 from **Settings → Updates** on Stable or Preview. The dashboard updates service images only. To enable [provider credentials](#provider-credentials), stop the idle agent, provision the master key, run the plan and update from the v0.3.1 checkout, install the newly built host binary and restart the agent using the existing installation root. Check that the dashboard reports the expected version and owner.
 
 In **Settings → Updates**, the update owner can choose **Stable** (default) or **Preview**. Preview checks both final versions and published `-rc.N` prereleases in semantic version order. Both channels require the signed manifest and matching template. Discovery fails if a complete Preview scan exceeds ten pages of 50 releases or verification fails.
 
@@ -79,11 +79,23 @@ Use PostgreSQL URLs with explicit host, user and database. Provision two distinc
 
 Use `CASINO_REDIS_URL` for a dedicated Redis instance. `CASINO_ORIGINS` lists exact comma-separated origins. Set `CASINO_WS_KEY`, `CASINO_WS_SECRET` and the public `CASINO_WS_HOST` for the clients. The ingress must overwrite country and client IP headers. Trust only its explicit CIDRs in `CASINO_TRUSTED_PROXIES`. Untrusted forwarding headers are removed. A missing country retains the reference behavior. Review edge enforcement before release.
 
+### Provider credentials
+
+Set `CASINO_PROVIDER_MASTER_KEY` to 32 independently generated random bytes encoded as 64 hex characters. Use a protected secret manager to provision it once in the private operator environment. The updated host operator forwards it only to the API and worker through its Compose overlay. Upgrade the host binary and recreate those services with the same key before saving secrets. An older host agent does not supply this setting. Never reuse the release signing key, database password or WebSocket secret.
+
+Administrators can save the GamingDBX API key, Slotegrator merchant key, CPAY private key, Resend API key and Google and Facebook client secrets in **Providers**. The API stores public fields in `providers.config` and AES-256-GCM ciphertext in `provider_credentials` in one transaction. Reads return configuration status without secrets. Leave the password field empty to keep an existing key. Changing an account identifier requires its matching key. Enable the provider when ready. GamingDBX can test the saved credentials while disabled. Requests and each new worker page or payment job read current settings. Work already in progress uses its existing snapshot.
+
+For existing Go installations the original environment credentials remain effective until a key is saved for that integration. No automatic import occurs. A missing master key blocks new secret writes. A stored Go credential that fails authentication stops that integration. Restore the matching master key and approved URL before retrying. Re-enter any legacy Laravel credential through the provider form. This does not add in-place Laravel upgrades. With a saved Resend key, disabling Resend selects SMTP. Verify alternate email delivery before changing admin sign-in settings.
+
+The default GamingDBX endpoint is `https://api.gamingdbx.com/v1/catalog`. CPAY defaults to `https://api.cpay.world`. Set `CASINO_SLOT_URL` to the exact contracted Slotegrator API base including any path. An operator override in `CASINO_GAMINGDBX_URL` or `CASINO_CPAY_URL` pins the corresponding destination. CPAY uses an origin without a path. TLS verification stays enabled. Keep `CASINO_LAUNCH_ORIGINS`, CPAY withdrawal authorization, payout password and signing controls on the host.
+
+Before changing credentials, drain external work and reconcile outstanding payments. Pending or processing CPAY payments block key rotation. Retain the previous provider credentials and the matching database backups for recovery. A replacement overwrites the previous ciphertext and cannot be undone from the dashboard. Restore the matching master key with database backups. For rollback to an older Go build, restore its operator credentials and verify provider status before reopening traffic.
+
 ### Integration boundaries
 
-- `CASINO_PUBLIC_API_URL` and `CASINO_PLAYER_URL` select HTTPS callback origins. OAuth uses operator-provided Google or Facebook client IDs and secrets, one-time state and one-time exchange tickets. The public provider ID must agree with the installed configuration. Never send provider secrets through the admin catalog API.
+- `CASINO_PUBLIC_API_URL` and `CASINO_PLAYER_URL` select HTTPS callback origins. OAuth uses the selected Google or Facebook client, one-time state and one-time exchange tickets.
 - Email uses authenticated implicit TLS SMTP or the optional Resend key. SMS uses the configured Termii origin, key, sender and channel. The login tests capture synthetic codes in memory. PostgreSQL stores hashed challenges and transactional counters. Redis supplies the shared admin throttle and short-lived subscription grants. No Laravel sessions or pending challenges are imported.
-- `CASINO_SLOT_URL`, merchant ID, merchant key and `CASINO_LAUNCH_ORIGINS` control Slotegrator. The GamingDBX URL and key enable catalog access. The rates endpoint must provide the ticker price API. Credentials and destinations come from process configuration. Feed workers commit a page and the next work item together. The catalog linker only accepts unique publisher and title matches.
+- `CASINO_SLOT_URL`, merchant ID, merchant key and `CASINO_LAUNCH_ORIGINS` control Slotegrator. The GamingDBX URL and key enable catalog access. The rates endpoint must provide the ticker price API. Feed workers commit a page and the next work item together. The catalog linker only accepts unique publisher and title matches.
 - The standalone image store persists authenticated upload tickets and bounded objects in PostgreSQL. The admin receives an upload URL and a one-time header. The object stays private until completion verifies ownership, size and MIME. Route `/storage/` to the API. External R2 storage and its cleanup policy remain open.
 - Cpay requires an explicit HTTPS endpoint and keys. Outbound withdrawals additionally require `CASINO_CPAY_WITHDRAWALS=enabled` in both API and worker. Keep this disabled until the integration is verified. Local development supports isolated synthetic deposits through an active dummy route when `CASINO_SANDBOX_DEPOSITS=enabled`. The signed deployment excludes this option. Never connect that development database to real providers.
 

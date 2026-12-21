@@ -15,7 +15,6 @@ const props = defineProps<{
   publicKey: string
   privateKey: string
   timeout: number
-  verifySsl: boolean
   isSaving: boolean
 }>()
 
@@ -30,7 +29,6 @@ const emit = defineEmits<{
   'update:publicKey': [value: string]
   'update:privateKey': [value: string]
   'update:timeout': [value: number]
-  'update:verifySsl': [value: boolean]
   save: []
 }>()
 
@@ -138,6 +136,7 @@ const getInputValue = (event: Event): string => {
             id="cpay-private-key"
             :value="props.privateKey"
             type="password"
+            autocomplete="new-password"
             placeholder="Leave empty to keep current key"
             class="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white"
             @input="emit('update:privateKey', getInputValue($event))"
@@ -160,13 +159,12 @@ const getInputValue = (event: Event): string => {
         <div class="flex items-center justify-between rounded-md border border-zinc-800 bg-zinc-900 px-4 py-3">
           <div>
             <p class="text-sm font-medium text-zinc-200">Verify SSL</p>
-            <p class="text-xs text-zinc-500">Enable TLS certificate verification.</p>
+            <p class="text-xs text-zinc-500">TLS certificate verification is required.</p>
           </div>
           <input
-            :checked="props.verifySsl"
+            checked disabled
             type="checkbox"
             class="h-4 w-4 rounded border-zinc-700 bg-zinc-800 text-amber-500"
-            @change="emit('update:verifySsl', ($event.target as HTMLInputElement).checked)"
           >
         </div>
       </div>

@@ -90,9 +90,8 @@ func (s apiService) cpayHook(w http.ResponseWriter, r *http.Request) {
 		reject(401, "Token is not parsed.")
 		return
 	}
-	secret := s.runtime.PaymentKey
-	var active bool
-	err := s.main.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM providers WHERE slug='cpay' AND type='payment' AND is_active)").Scan(&active)
+	settings, err := s.runtime.settings(r.Context(), s.main, "cpay")
+	secret, active := settings.secret, settings.active
 	decode := base64.RawURLEncoding.Strict().DecodeString
 	header, _ := decode(parts[0])
 	claims, _ := decode(parts[1])

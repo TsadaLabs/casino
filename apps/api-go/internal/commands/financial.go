@@ -16,6 +16,23 @@ import (
 
 type financialCommand func(context.Context, pgx.Tx, int64, int64, fields) (emailResult, error)
 
+func (s apiService) payment(admin bool, run financialCommand) http.HandlerFunc {
+	return s.financial(admin, func(ctx context.Context, tx pgx.Tx, actor, id int64, input fields) (emailResult, error) {
+		options, err := s.runtime.WithProvider(ctx, tx, "cpay")
+		if err != nil {
+			return emailResult{}, err
+		}
+		if options.SandboxDeposits {
+			var live bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM providers p JOIN provider_credentials pc ON pc.provider_id=p.id WHERE p.slug IN ('slotegrator','cpay'))`).Scan(&live); err != nil {
+				return emailResult{}, err
+			}
+			options.SandboxDeposits = !live
+		}
+		return run(context.WithValue(ctx, deliveryContext{}, options), tx, actor, id, input)
+	})
+}
+
 func (s apiService) financial(admin bool, run financialCommand) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")

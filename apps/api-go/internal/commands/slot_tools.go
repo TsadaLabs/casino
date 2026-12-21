@@ -12,13 +12,18 @@ import (
 	"open-casino/api-go/internal/catalogsql"
 )
 
-func (s apiService) slotKey(ctx context.Context) (string, error) {
-	if s.runtime.SlotURL == "" || s.runtime.MerchantID == "" {
+// Called on a request-local service copy. Launch, signing and provider tools
+// all use the same snapshot, including during credential rotation.
+func (s *apiService) slotKey(ctx context.Context) (string, error) {
+	options, err := s.runtime.WithProvider(ctx, s.main, "slotegrator")
+	if err != nil {
+		return "", err
+	}
+	s.runtime = options
+	if options.SlotURL == "" || options.MerchantID == "" || options.MerchantKey == "" {
 		return "", pgx.ErrNoRows
 	}
-	var active bool
-	err := s.main.QueryRow(ctx, "SELECT is_active FROM providers WHERE slug='slotegrator' AND type='game' AND is_active").Scan(&active)
-	return s.runtime.MerchantKey, err
+	return options.MerchantKey, nil
 }
 
 func (s apiService) registerSlotTools(mux *routeMux) {
@@ -55,6 +60,7 @@ func (s apiService) slotTool(w http.ResponseWriter, r *http.Request, name string
 	if name == "free-spins" {
 		path, label = "/limits/freespin", "freespin limits"
 	}
+	ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
 	raw, err := providerList(ctx, s.runtime.SlotURL, path, slotHeaders(url.Values{}, key, s.runtime.MerchantID))
 	if raw == nil || err != nil {
 		send(w, 502, fields{"message": "Failed to load " + label + " from Slotegrator."})

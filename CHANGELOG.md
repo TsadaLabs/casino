@@ -4,6 +4,18 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-21
+
+### Provider settings
+
+- Restored credential editing in **Providers** for GamingDBX, Slotegrator, CPAY, Resend, Google OAuth and Facebook OAuth. The admin panel now shows validation errors and keeps the existing key when the password field is blank.
+- The API saves provider settings and encrypted secrets in one transaction. API requests and workers pick up changes on the next operation without a restart. GamingDBX supports its catalog URL path.
+
+### Upgrade notes
+
+- Update the host operator and provision the same `CASINO_PROVIDER_MASTER_KEY` for the API and worker before saving credentials. Back up this key separately. Follow the [provider setup and recovery guide](https://github.com/TsadaLabs/casino/blob/v0.3.1/docs/go-runtime.md#provider-credentials).
+- Existing Go environment credentials remain in use until a replacement is saved for that integration. No database schema change or automatic Laravel credential import is included.
+
 ## 0.3.0 - 2026-12-21
 
 ### First stable Go release

@@ -54,6 +54,10 @@ func (s apiService) gamingDbx(w http.ResponseWriter, r *http.Request) {
 			return &catalogError{422, fields{"message": "GamingDBX provider is disabled."}}
 		}
 
+		s.runtime, err = s.runtime.WithProvider(ctx, tx, "gamingdbx")
+		if err != nil {
+			return err
+		}
 		if s.runtime.GamingURL == "" || s.runtime.GamingKey == "" {
 			return &catalogError{422, fields{"message": "GamingDBX API key is not configured."}}
 		}
@@ -119,6 +123,7 @@ func ticketDigest(ticket string) string {
 
 func (s apiService) gamingManifest(ctx context.Context, provider int64) (fields, error) {
 	var payload fields
+	ctx = context.WithValue(ctx, deliveryContext{}, s.runtime)
 	err := providerJSON(ctx, s.runtime.GamingURL, "GET", "/manifest", nil, map[string]string{"Authorization": "Bearer " + s.runtime.GamingKey}, 3, &payload)
 	if err != nil {
 		return nil, err

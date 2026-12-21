@@ -141,6 +141,9 @@ func (api catalog) adminDetail(model, query string, args ...any) http.HandlerFun
 			respond(w, 404, map[string]string{"message": `No query results for model [App\Models\` + model + "] " + raw})
 			return
 		}
+		if model == "Provider" {
+			api.providers.Apply(rows[0])
+		}
 		respond(w, 200, map[string]any{"data": rows[0]})
 	})
 }

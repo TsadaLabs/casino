@@ -9,6 +9,8 @@ type ProviderConfig = {
 
 type Provider = {
   id: number
+  credential_configured?: boolean
+  credential_stored?: boolean
   name: string
   display_name: string | null
   deposit_description: string | null
@@ -140,8 +142,10 @@ const saveProvider = async (payload: ProviderUpdatePayload) => {
     applyProvider(response.data)
     successMessage.value = 'Provider updated successfully.'
   } catch (error) {
-    errorMessage.value = 'Failed to update provider.'
-    console.error(error)
+    const data = (error as { data?: { message?: unknown } })?.data
+    errorMessage.value = typeof data?.message === 'string' && data.message
+      ? data.message
+      : 'Failed to update provider.'
   } finally {
     isSaving.value = false
   }
@@ -184,6 +188,10 @@ onMounted(loadProvider)
           class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
         >
           {{ successMessage }}
+        </p>
+
+        <p v-if="provider?.credential_configured !== undefined && provider.slug !== 'gamingdbx'" class="text-sm text-zinc-400">
+          {{ provider.credential_stored ? 'Credentials saved' : provider.credential_configured ? 'Credentials supplied by the operator' : 'Credentials missing' }}
         </p>
 
         <component
