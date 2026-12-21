@@ -9,6 +9,7 @@
 | Go runtime and operator | Review the [Go module](apps/api-go/go.mod), [checksums](apps/api-go/go.sum) and the licences of transitive dependencies in each binary. |
 | Player and admin applications | Nuxt, Vue, Vue Router, Pusher JS, Tailwind and the player's QRCode dependency report MIT terms in their npm locks. Include required notices for browser bundles as well as server distributions. Check the [player lock](apps/frontend/package-lock.json), [admin npm lock](apps/admin/package-lock.json) and [admin pnpm lock](apps/admin/pnpm-lock.yaml) against the actual build. |
 | Provider media and identifiers | Provider-supplied game images, catalog data, brand marks and logos are subject to the applicable supply agreements. Check those agreements before redistributing provider material. The bundled project banners, rank badges and site favicons are documented in the [ownership statement](COPYRIGHT.md). |
+| [Admin provider icons](apps/admin/public/providers) | Marks identify [Slotegrator](https://slotegrator.pro/), [GamingDBX](https://gamingdbx.com/), [CPAY](https://cpay.world/), [Resend](https://resend.com/brand), [Google Tag Manager](https://www.gstatic.com/analytics-suite/header/suite/v2/ic_tag_manager.svg), Google and Facebook. The last two reuse the player sign-in artwork. The beaker, puzzle piece and chevron are recolored [Heroicons](https://github.com/tailwindlabs/heroicons) by Tailwind Labs, Inc. under the MIT notice below. |
 | Community policy | The [code of conduct](CODE_OF_CONDUCT.md) credits Contributor Covenant and identifies the licence for that adaptation. |
 
 ## Distribution-specific questions
@@ -20,7 +21,7 @@
 
 ## Bundled MIT material
 
-The following notices accompany historical Laravel material and Tailwind CSS. Other packages retain their own notices.
+The following notices accompany historical Laravel material, Tailwind CSS and Heroicons. Other packages retain their own notices.
 
 ### Laravel
 
@@ -48,7 +49,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Tailwind CSS
+### Tailwind CSS and Heroicons
 
 ```text
 MIT License

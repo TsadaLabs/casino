@@ -4,6 +4,21 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-21
+
+### First stable Go release
+
+- Go now runs the API, WebSocket server, scheduler, workers and database migrations. The host operator verifies signed image digests and the Compose template, backs up both databases and supports resumable upgrades.
+- The admin **Providers** page groups integrations by type. Each card shows the provider logo, purpose and status and opens its settings. On small screens, a section selector replaces the dashboard sidebar.
+- New installations start with eight disabled providers and nine disabled payment routes. Review credentials and route settings before enabling integrations.
+- Administrators and players can review and revoke sessions. The update owner can choose Stable or Preview in **Settings → Updates**.
+
+### Installation and compatibility
+
+- **Laravel v0.2.x has no in-place upgrade or data import.** Use a fresh Go installation with two empty PostgreSQL databases and dedicated Redis. Keep existing installations separate.
+- Operator-managed Go installations from RC1 through RC5 can update to v0.3.0. Upgrades from RC1 through RC4 end existing sessions. Confirm sign-in access before maintenance and keep both database backups. RC5 already includes the session migration.
+- Follow the [v0.3.0 operator guide](https://github.com/TsadaLabs/casino/blob/v0.3.0/docs/go-runtime.md) for installation, upgrade and recovery instructions.
+
 ## 0.3.0-rc.5 - 2026-12-21
 
 ### Session management

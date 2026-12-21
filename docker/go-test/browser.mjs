@@ -76,12 +76,25 @@ try {
     assert.equal(changed.status, 200)
     assert.equal((await changed.json()).data.horizontal_logo_url, '/Release.png')
     await dashboard.goto(admin + '/providers', { waitUntil: 'networkidle' })
-    const rows = dashboard.locator('tbody tr')
-    await rows.first().waitFor({ timeout: 10000 })
-    assert.deepEqual((await rows.locator('a').allTextContents()).map(s => s.trim()).sort(),
-      ['CPAY', 'Dummy', 'Facebook OAuth', 'GamingDBX', 'Google OAuth', 'Google Tag', 'Resend', 'Slotegrator'])
-    assert.equal(await rows.getByText('Disabled', { exact: true }).count(), 8)
-    console.log('PASS admin shows all eight disabled providers')
+    const providers = dashboard.getByRole('main')
+    await providers.getByText('0 of 8 enabled', { exact: true }).waitFor({ timeout: 10000 })
+    const cards = providers.getByRole('link')
+    assert.equal(await cards.count(), 8)
+    assert.equal(await cards.getByText('Disabled', { exact: true }).count(), 8)
+    for (const [group, names] of Object.entries({
+      Games: ['Slotegrator'], 'Game catalog': ['GamingDBX'], Payments: ['CPAY', 'Dummy'],
+      Authentication: ['Facebook OAuth', 'Google OAuth'], Email: ['Resend'], Tracking: ['Google Tag'],
+    })) {
+      const section = providers.getByRole('heading', { name: group, exact: true }).locator('..')
+      const links = section.getByRole('list').getByRole('link')
+      assert.equal(await links.count(), names.length)
+      for (const name of names) {
+        const card = links.filter({ has: dashboard.getByText(name, { exact: true }) })
+        assert.match(await card.getAttribute('href'), /^\/providers\/\d+$/)
+        assert.ok(await card.locator('img').evaluateAll(images => images.length > 0 && images.every(img => img.naturalWidth > 0)))
+      }
+    }
+    console.log('PASS admin shows all eight disabled provider cards by type')
     await dashboard.goto(admin + '/settings/updates', { waitUntil: 'networkidle' })
     await dashboard.getByText('Dashboard updates are disabled on this installation.').waitFor({ timeout: 10000 })
     assert.equal(await dashboard.getByText('Check for updates').count(), 0)

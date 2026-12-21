@@ -32,7 +32,7 @@ Live games, payments and message delivery depend on the operator's provider arra
 
 [Go](apps/api-go) runs five commands from one image. The API, WebSocket service, scheduler and worker share a pair of dedicated PostgreSQL databases and a private Redis instance. The migration command owns schema setup. Only the API can request an update through the optional host agent. Neither client has Docker access.
 
-For a signed installation use the [Go operator guide](docs/go-runtime.md). The [fifth Go candidate](https://github.com/TsadaLabs/casino/releases/tag/v0.3.0-rc.5) supports fresh installations and explicit updates from operator-managed RC1 through RC4 installations. Upgrading ends all existing sessions. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference). There is no import of historical data.
+For a signed installation use the [Go operator guide](docs/go-runtime.md). [Stable v0.3.0](https://github.com/TsadaLabs/casino/releases/tag/v0.3.0) supports fresh installations and updates from operator-managed Go RC1 through RC5 installations. Upgrading from RC1 through RC4 ends existing sessions. Laravel installations require a separate fresh setup. There is no data import. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference).
 
 ## Run locally
 

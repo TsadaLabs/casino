@@ -73,6 +73,8 @@ const activeLabel = computed(() => {
   return ''
 })
 
+const changeSection = (event: Event) => navigateTo((event.target as HTMLSelectElement).value)
+
 const handleLogout = async () => {
   const pending = logout()
   await navigateTo('/login')
@@ -89,8 +91,21 @@ const handleLogout = async () => {
         @logout="handleLogout"
       />
 
-      <div class="flex flex-1 overflow-hidden">
-        <AppSidebar :menu-items="menuItems" :active-label="activeLabel" />
+      <div class="flex flex-1 flex-col overflow-hidden md:flex-row">
+        <nav class="border-b border-zinc-800 bg-zinc-900 px-4 py-2 md:hidden">
+          <select
+            aria-label="Admin section"
+            :value="route.path"
+            class="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-amber-400"
+            @change="changeSection"
+          >
+            <option v-if="!menuItems.some(item => item.to === route.path)" :value="route.path" disabled>
+              {{ activeLabel || 'Select section' }}
+            </option>
+            <option v-for="item in menuItems" :key="item.to" :value="item.to">{{ item.label }}</option>
+          </select>
+        </nav>
+        <AppSidebar class="max-md:hidden md:overflow-y-auto md:scheme-dark" :menu-items="menuItems" :active-label="activeLabel" />
 
         <main class="flex-1 overflow-y-auto bg-zinc-950 p-6 sm:p-8">
           <slot />
