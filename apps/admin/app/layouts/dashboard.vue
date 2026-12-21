@@ -74,8 +74,9 @@ const activeLabel = computed(() => {
 })
 
 const handleLogout = async () => {
-  logout()
+  const pending = logout()
   await navigateTo('/login')
+  await pending
 }
 </script>
 

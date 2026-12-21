@@ -3,6 +3,7 @@ package access
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,7 +11,6 @@ import (
 	"log"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -24,7 +24,7 @@ type Actor struct {
 	Verified bool
 }
 
-// Authenticate accepts an opaque token with an optional numeric ID prefix.
+// Authenticate accepts one canonical, unpadded 32-byte bearer token.
 func Authenticate(db *pgxpool.Pool, r *http.Request) (Actor, error) {
 	var actor Actor
 	values := r.Header.Values("Authorization")
@@ -35,21 +35,17 @@ func Authenticate(db *pgxpool.Pool, r *http.Request) (Actor, error) {
 	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" {
 		return actor, pgx.ErrNoRows
 	}
-	var tokenID *int64
-	if prefix, secret, found := strings.Cut(token, "|"); found {
-		id, err := strconv.ParseInt(prefix, 10, 64)
-		if err != nil || id <= 0 || secret == "" || strings.HasPrefix(prefix, "+") {
-			return actor, pgx.ErrNoRows
-		}
-		tokenID = &id
-		token = secret
+	if len(token) != base64.RawURLEncoding.EncodedLen(32) {
+		return actor, pgx.ErrNoRows
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	if err != nil || len(raw) != 32 {
+		return actor, pgx.ErrNoRows
 	}
 	digest := sha256.Sum256([]byte(token))
-	err := db.QueryRow(r.Context(), `SELECT t.id,u.id,u.email,u.role,u.email_verified_at IS NOT NULL
-    FROM personal_access_tokens t JOIN users u ON u.id=t.tokenable_id
-    WHERE t.tokenable_type='App\Models\User' AND t.token=$1
-      AND ($2::bigint IS NULL OR t.id=$2) AND (t.expires_at IS NULL OR t.expires_at>now())`,
-		hex.EncodeToString(digest[:]), tokenID).Scan(&actor.TokenID, &actor.ID, &actor.Email, &actor.Role, &actor.Verified)
+	err = db.QueryRow(r.Context(), `SELECT t.id,u.id,u.email,u.role,u.email_verified_at IS NOT NULL
+    FROM access_tokens t JOIN users u ON u.id=t.user_id
+    WHERE t.token_hash=$1 AND t.expires_at>now()`, digest[:]).Scan(&actor.TokenID, &actor.ID, &actor.Email, &actor.Role, &actor.Verified)
 	return actor, err
 }
 

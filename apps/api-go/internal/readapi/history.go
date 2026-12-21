@@ -11,7 +11,7 @@ import (
 )
 
 // All projections, joins and filter names are fixed at registration. The
-// principal comes from Sanctum, never from a query parameter or cursor.
+// principal comes from the authenticated session, never from a query parameter or cursor.
 type historyView struct {
 	sql      string
 	model    string

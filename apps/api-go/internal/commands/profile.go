@@ -22,7 +22,7 @@ func (s apiService) authenticate(w http.ResponseWriter, r *http.Request) (access
 		fail(w, err)
 		return actor, false
 	}
-	tag, err := s.main.Exec(r.Context(), "UPDATE personal_access_tokens SET last_used_at=now() WHERE id=$1 AND tokenable_id=$2 AND (expires_at IS NULL OR expires_at>now())", actor.TokenID, actor.ID)
+	tag, err := s.main.Exec(r.Context(), "UPDATE access_tokens SET last_used_at=now() WHERE id=$1 AND user_id=$2 AND expires_at>now()", actor.TokenID, actor.ID)
 	if err != nil {
 		fail(w, err)
 		return actor, false

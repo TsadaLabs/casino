@@ -24,7 +24,7 @@ type WalletsResponse = {
 
 export const usePlayerWallets = () => {
   const config = useRuntimeConfig()
-  const { authHeader, token, logout } = usePlayerAuth()
+  const { authHeader, token, clearLocalSession } = usePlayerAuth()
   const { blockFromError } = useCountryBlocking()
 
   const wallets = useState<PlayerWallet[]>('player-wallets', () => [])
@@ -85,7 +85,7 @@ export const usePlayerWallets = () => {
       }
 
       if (error?.response?.status === 401) {
-        logout()
+        clearLocalSession(sessionToken)
         return wallets.value
       }
 

@@ -188,7 +188,7 @@ func (a *app) websocket(parent context.Context) http.HandlerFunc {
 		}
 		valid := func(id int64, channel string) bool {
 			var actor access.Actor
-			err := a.main.QueryRow(ctx, `SELECT u.id,u.role,u.email_verified_at IS NOT NULL FROM personal_access_tokens t JOIN users u ON u.id=t.tokenable_id WHERE t.id=$1 AND t.tokenable_type='App\Models\User' AND (t.expires_at IS NULL OR t.expires_at>now())`, id).Scan(&actor.ID, &actor.Role, &actor.Verified)
+			err := a.main.QueryRow(ctx, `SELECT u.id,u.role,u.email_verified_at IS NOT NULL FROM access_tokens t JOIN users u ON u.id=t.user_id WHERE t.id=$1 AND t.expires_at>now()`, id).Scan(&actor.ID, &actor.Role, &actor.Verified)
 			if err != nil || actor.Role == "admin" && !actor.Verified || !commands.AllowsPrivateChannel(actor, channel) {
 				return false
 			}

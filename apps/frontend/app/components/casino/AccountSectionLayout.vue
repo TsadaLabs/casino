@@ -32,9 +32,10 @@ const currentRank = computed(() => player.value?.rank?.current_rank ?? null)
 const rankAvatarPath = computed(() => currentRank.value?.avatar_path ?? '/ranks/bronze.png')
 const rankName = computed(() => currentRank.value?.name ?? 'Bronze')
 
-const handleLogout = () => {
-  logout()
-  return navigateTo('/')
+const handleLogout = async () => {
+  const pending = logout()
+  await navigateTo('/')
+  await pending
 }
 </script>
 

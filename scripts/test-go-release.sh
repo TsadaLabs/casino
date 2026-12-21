@@ -24,7 +24,8 @@ export CASINO_TRUSTED_PROXIES=172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
 export CASINO_WS_KEY=test-app CASINO_WS_HOST=ws.example.test CASINO_ADMIN_EMAIL=admin@example.test
 CASINO_ADMIN_PASSWORD="$(openssl rand -hex 18)"
 CASINO_WS_SECRET="$(openssl rand -hex 32)"
-export CASINO_ADMIN_PASSWORD CASINO_WS_SECRET
+TEST_PLAYER_TOKEN="$(openssl rand -base64 32 | tr '+/' '_-' | tr -d '=')"
+export CASINO_ADMIN_PASSWORD CASINO_WS_SECRET TEST_PLAYER_TOKEN
 compose() {
   docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.override.yml --profile test \
     -f apps/api-go/cmd/operator/go-candidate.yaml -f docker/go-test/release.yml -p "casino-release-$$" "$@"
@@ -41,7 +42,14 @@ sql "UPDATE countries SET is_restricted=true WHERE code='CY';
   g AS (INSERT INTO games(name,slug,publisher_id,is_active,created_at,updated_at)
   SELECT 'Catalog routing fixture','routing-fixture',id,true,now(),now() FROM p RETURNING id)
   INSERT INTO category_game SELECT c.id,g.id FROM c CROSS JOIN g"
+# Give the isolated player browser one session without sending a real OTP.
+test_hash="$(printf '%s' "$TEST_PLAYER_TOKEN" | openssl dgst -sha256 -binary | openssl base64 -A)"
+sql "WITH p AS (INSERT INTO users(email,role,email_verified_at,created_at,updated_at)
+  VALUES ('browser@example.test','player',now(),now(),now()) RETURNING id)
+  INSERT INTO access_tokens(user_id,device_name,token_hash,expires_at)
+  SELECT id,'Test browser',decode('$test_hash','base64'),now()+interval '1 hour' FROM p"
 compose run --rm -T --no-deps release-browser node browser.mjs
+test "$(sql 'SELECT count(*) FROM access_tokens')" = 0
 test "$(sql "SELECT payload #>> '{}' FROM settings WHERE name='horizontal_logo_url' AND \"group\"='general'")" = /Release.png
 for service in casino-api casino-websocket casino-scheduler casino-worker casino-admin casino-player; do
   compose ps --services --status running "$service" | grep -Fxq "$service"

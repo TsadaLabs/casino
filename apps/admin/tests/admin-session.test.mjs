@@ -88,3 +88,27 @@ test('a delayed rejection does not revoke a new login', async () => {
   assert.equal(auth.token.value, 'new')
   assert.equal(storage.get('tsada.admin.token'), 'new')
 })
+
+test('logout revokes the captured session without clearing a later login', async () => {
+  const { auth, storage } = session(async () => ({ data: { user: admin } }))
+  await auth.validateSession()
+  const pending = Promise.withResolvers()
+  let outgoing
+  globalThis.$fetch = (url, options) => {
+    outgoing = { url, options }
+    return pending.promise
+  }
+  const logout = auth.logout()
+  assert.equal(auth.token.value, null)
+  assert.equal(storage.has('tsada.admin.token'), false)
+  assert.equal(outgoing.url, '/api/admin/logout')
+  assert.equal(outgoing.options.method, 'POST')
+  assert.equal(outgoing.options.headers.Authorization, 'Bearer saved')
+  assert.equal(outgoing.options.retry, 0)
+  globalThis.$fetch = async () => ({ data: { user: admin, token: 'new' } })
+  await auth.login({ email: admin.email, password: 'synthetic' })
+  pending.reject({ response: { status: 503 } })
+  await logout
+  assert.equal(auth.token.value, 'new')
+  assert.equal(storage.get('tsada.admin.token'), 'new')
+})

@@ -7,17 +7,17 @@ Use Linux with Docker Compose v2 and a trusted source checkout. The `./casino` l
 1. Provision two empty PostgreSQL 17 databases on one cluster, an owner with schema privileges, distinct read and write login roles and a dedicated Redis instance. These services must be reachable from the Compose network. Use a dedicated host or reserve Compose project `casino-go` on this daemon.
 2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep provider credentials on the operator host.
 3. Choose a unique WebSocket secret and a bootstrap password of 12–72 bytes. Set actual HTTPS player and API URLs, exact browser origins and a WebSocket hostname. Keep external traffic closed until health and login checks succeed.
-4. Verify the signed manifest and configuration, then install. The example uses the fourth Go candidate for evaluation. It does not import any previous data.
+4. Verify the signed manifest and configuration, then install. The example uses the fifth Go candidate for evaluation. It does not import any previous data.
 
 ```bash
-./casino plan --version v0.3.0-rc.4
-./casino setup --version v0.3.0-rc.4
+./casino plan --version v0.3.0-rc.5
+./casino setup --version v0.3.0-rc.5
 ./casino status
 ```
 
 All commands accept `--root DIR`. To verify offline metadata, provide `--bundle DIR` containing `go-release.json`, `go-release.json.sig` and `go-candidate.yaml` alongside the exact `--version`. Installation pulls the three signed image digests from GHCR. The operator requires the exact embedded template. Changing that template or verification key requires a reviewed operator upgrade.
 
-For an operator-managed RC1, RC2 or RC3 installation, use `./casino plan --version v0.3.0-rc.4` and then `./casino update --version v0.3.0-rc.4` during a maintenance window. The automatic channel skips prereleases.
+For an operator-managed RC1 through RC4 installation, use `./casino plan --version v0.3.0-rc.5` and then `./casino update --version v0.3.0-rc.5` during a maintenance window. Everyone must sign in again after the update. The automatic channel skips prereleases.
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
 
@@ -41,11 +41,21 @@ The host operator built from this checkout supports three optional settings in `
 
 ### Dashboard update channels
 
-RC4 requires the matching host operator for channel selection. Stop the idle dashboard agent before the explicit upgrade, run the plan and update from the RC4 checkout, install the newly built host binary and restart the agent using the existing installation root. Check that the dashboard reports the expected version and owner. An older agent only supports Stable.
+Channel selection requires the RC4 host operator or later. A managed RC4 installation can install RC5 from **Settings → Updates** on Preview without replacing its RC4 host agent. For older agents, stop the idle agent, run the plan and update from the RC5 checkout, install the newly built host binary and restart the agent using the existing installation root. Check that the dashboard reports the expected version and owner.
 
 In **Settings → Updates**, the update owner can choose **Stable** (default) or **Preview**. Preview checks both final versions and published `-rc.N` prereleases in semantic version order. Both channels require the signed manifest and matching template. Discovery fails if a complete Preview scan exceeds ten pages of 50 releases or verification fails.
 
 The API accepts `POST /api/admin/settings/updates/set_channel` with `{"channel":"preview"}` or `{"channel":"stable"}`. The host agent writes the selection atomically to `update-channel` in its private root, discards any prepared plan and starts a fresh check. Switching is unavailable during checks, preflight, scheduled maintenance, installation or recovery. Switching back to Stable keeps the current version. Installation still requires preflight and owner confirmation. The CLI check and unattended timer remain stable-only.
+
+## Session migration and recovery
+
+For builds that include `main_008.sql`, stop all previous API, WebSocket and worker processes before applying migrations. The operator performs this step during an update. Confirm access to the administrator login and any configured OTP or OAuth service before starting. Keep the paired pre-update backups.
+
+The main database migration drops `personal_access_tokens` and creates `access_tokens`. Existing sessions end once and cannot be recovered from the new table. Users, passwords, balances and game sessions are unchanged. The retained ID sequence keeps outstanding WebSocket grants distinct from newly issued sessions. An older API cannot serve this schema. If rollback is required, restore both pre-update databases and their matching release during maintenance. Invalidate restored tokens and pending login challenges and use isolated Redis before reopening. Restoring a backup loses changes made after that backup.
+
+Sign-in issues a 32-byte random value encoded as unpadded base64url. Pass it unchanged as a Bearer token. The database holds only its SHA-256 digest and session metadata. Administrator sessions expire after 12 hours and player sessions after 168 hours, measured from issuance. The scheduler removes expired rows. Expiration and revocation are checked on API authentication, WebSocket subscription, private event delivery and periodic WebSocket revalidation (20 seconds).
+
+A change to the stored password revokes that user's sessions in the same transaction. Use **Settings → Security** for administrators and **Account → Info** for players to see active sessions, end another session or sign out other devices. See the [API operations](go-route-inventory.md#login-sessions).
 
 ## Reproduce the checks
 

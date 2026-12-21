@@ -96,18 +96,40 @@ export const usePlayerAuth = () => {
   const token = useState<string | null>('auth-token', () => null)
 
   const setAuth = (payload: AuthResponse['data']) => {
+    logoutWarning.value = false
     player.value = payload.user
     token.value = payload.token
     localStorage.setItem(TOKEN_STORAGE_KEY, payload.token)
   }
 
-  const logout = (sessionToken = token.value) => {
+  const clearLocalSession = (sessionToken = token.value) => {
     if (localStorage.getItem(TOKEN_STORAGE_KEY) === sessionToken) {
       localStorage.removeItem(TOKEN_STORAGE_KEY)
     }
     if (token.value === sessionToken) {
       player.value = null
       token.value = null
+    }
+  }
+
+  const logoutWarning = useState('logout-warning', () => false)
+  const logout = async () => {
+    const current = token.value
+    if (!current) return
+    clearLocalSession(current)
+    logoutWarning.value = false
+    try {
+      await $fetch('/api/player/logout', {
+        baseURL: config.public.apiBaseUrl,
+        method: 'POST',
+        headers: { Authorization: `Bearer ${current}` },
+        timeout: 5000,
+        retry: 0,
+        keepalive: true,
+      })
+    } catch (error: any) {
+      // A 401 means the session has already expired or been revoked.
+      if (error?.response?.status !== 401 && !token.value) logoutWarning.value = true
     }
   }
 
@@ -131,7 +153,7 @@ export const usePlayerAuth = () => {
       }
     } catch (error: any) {
       if (error?.response?.status === 401) {
-        logout(sessionToken)
+        clearLocalSession(sessionToken)
         return
       }
 
@@ -278,5 +300,6 @@ export const usePlayerAuth = () => {
     requestAccountEmailVerificationOtp,
     verifyAccountEmailOtp,
     logout,
+    clearLocalSession,
   }
 }

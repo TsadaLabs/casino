@@ -53,6 +53,7 @@ func (a *app) clean(ctx context.Context) error {
 			return err
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM media_uploads WHERE completed_at IS NULL AND expires<extract(epoch from now())::bigint;
+ DELETE FROM access_tokens WHERE expires_at<=now();
  DELETE FROM oauth_state WHERE expires<=now();
  DELETE FROM oauth_exchange WHERE expires<=now();
  DELETE FROM login_limits WHERE expires<extract(epoch from now())::bigint;

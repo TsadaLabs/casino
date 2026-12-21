@@ -4,10 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/base64"
 	"errors"
-	"fmt"
-	"hash/crc32"
 	"math/big"
 	"strconv"
 
@@ -129,24 +127,21 @@ func playerName() (string, error) {
 }
 
 func issueToken(ctx context.Context, tx pgx.Tx, id int64, device string) (string, error) {
-	// Match Sanctum's opaque token and checksum convention in the test profile.
-	// Only the hash is stored. The contract checks the result with PHP Sanctum.
-	var entropy [40]byte
-	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	for i := range entropy {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
-		if err != nil {
-			return "", err
-		}
-		entropy[i] = alphabet[n.Int64()]
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
 	}
-	secret := fmt.Sprintf("%s%08x", entropy[:], crc32.ChecksumIEEE(entropy[:]))
-	digest := sha256.Sum256([]byte(secret))
-	var tokenID int64
-	err := tx.QueryRow(ctx, `INSERT INTO personal_access_tokens(tokenable_type,tokenable_id,name,token,abilities,created_at,updated_at)
-  VALUES('App\Models\User',$1,$2,$3,'["*"]',now(),now()) RETURNING id`, id, device, hex.EncodeToString(digest[:])).Scan(&tokenID)
+	token := base64.RawURLEncoding.EncodeToString(raw[:])
+	digest := sha256.Sum256([]byte(token))
+	// All login paths hold the user row lock until the session is committed.
+	tag, err := tx.Exec(ctx, `INSERT INTO access_tokens(user_id,device_name,token_hash,expires_at)
+ SELECT id,$2,$3,now()+CASE role WHEN 'admin' THEN interval '12 hours' ELSE interval '168 hours' END
+ FROM users WHERE id=$1 AND role IN ('admin','player')`, id, device, digest[:])
 	if err != nil {
 		return "", err
 	}
-	return strconv.FormatInt(tokenID, 10) + "|" + secret, nil
+	if tag.RowsAffected() != 1 {
+		return "", pgx.ErrNoRows
+	}
+	return token, nil
 }

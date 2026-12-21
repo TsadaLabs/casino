@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -78,10 +78,19 @@ func (s *suite) session(t *testing.T, role string) string {
 	if err := s.db.QueryRow(t.Context(), "INSERT INTO users(email,role,email_verified_at,created_at,updated_at) VALUES($1,$2,now(),now(),now()) RETURNING id", role+"@contract.test", role).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	token := rand.Text()
+	return s.extraSession(t, id)
+}
+
+func (s *suite) extraSession(t *testing.T, id int64) string {
+	t.Helper()
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		t.Fatal(err)
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw[:])
 	hash := sha256.Sum256([]byte(token))
-	_, err := s.db.Exec(t.Context(), `INSERT INTO personal_access_tokens(tokenable_type,tokenable_id,name,token,abilities,created_at,updated_at)
- VALUES('App\Models\User',$1,'test',$2,'["*"]',now(),now())`, id, hex.EncodeToString(hash[:]))
+	_, err := s.db.Exec(t.Context(), `INSERT INTO access_tokens(user_id,device_name,token_hash,expires_at)
+ VALUES($1,'test',$2,now()+interval '1 hour')`, id, hash[:])
 	if err != nil {
 		t.Fatal(err)
 	}

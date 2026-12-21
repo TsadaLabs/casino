@@ -100,12 +100,7 @@ func (s *suite) regressions(t *testing.T) {
 	})
 	t.Run("public catalog", s.publicCatalog)
 	t.Run("player access", s.playerAccess)
-	t.Run("revoked admin", func(t *testing.T) {
-		if _, err := s.db.Exec(t.Context(), "DELETE FROM personal_access_tokens WHERE tokenable_id=(SELECT id FROM users WHERE email='admin@contract.test')"); err != nil {
-			t.Fatal(err)
-		}
-		s.request(t, "GET", "/api/admin/me", s.admin, nil, 401)
-	})
+	t.Run("session management", s.sessionManagement)
 }
 func (s *suite) media(t *testing.T) {
 	const path = "/api/admin/media/images/"

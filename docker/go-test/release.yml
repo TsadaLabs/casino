@@ -21,6 +21,7 @@ services:
     networks: [candidate]
     environment:
       TEST_ADMIN_PASSWORD: ${CASINO_ADMIN_PASSWORD:?}
+      TEST_PLAYER_TOKEN: ${TEST_PLAYER_TOKEN:?}
       RELEASE_API: http://casino-api:8080
       RELEASE_ADMIN: http://casino-admin:3001
       RELEASE_PLAYER: http://casino-player:3000

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActiveSessions from '~/components/casino/account/ActiveSessions.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AccountEmailVerificationCard from '~/components/casino/account/AccountEmailVerificationCard.vue'
 import AccountRankProgressCard from '~/components/casino/account/AccountRankProgressCard.vue'
@@ -188,5 +189,6 @@ onUnmounted(() => {
       @verify-email="verifyEmail"
       @update:email-otp-code="emailOtpCode = $event"
     />
+    <ActiveSessions />
   </div>
 </template>

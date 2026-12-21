@@ -7,6 +7,15 @@ const frontend = process.env.RELEASE_PLAYER
 const admin = process.env.RELEASE_ADMIN
 assert.ok(api && admin && frontend)
 
+async function checkLogout(page, role, token) {
+  await page.getByText('Current session', { exact: true }).waitFor({ timeout: 8000 })
+  const reply = page.waitForResponse(r => r.url().endsWith('/api/' + role + '/logout') && r.request().method() === 'POST', { timeout: 8000 })
+  await page.getByRole('button', { name: 'Logout', exact: true }).click()
+  assert.equal((await reply).status(), 204)
+  const me = await fetch(api + '/api/' + role + '/me', { headers: { Authorization: 'Bearer ' + token } })
+  assert.equal(me.status, 401)
+}
+
 let browser
 try {
   for (let i = 0; i < 80; i++) {
@@ -103,6 +112,29 @@ try {
     await dashboard.getByText('No newer release found on Stable.').waitFor({ timeout: 8000 })
     assert.deepEqual(changes, ['preview', 'stable'].map(value => ['/api/admin/settings/updates/set_channel', { channel: value }]))
     console.log('PASS dashboard channel selection and preview visibility with simulated host')
+
+    const second = await fetch(api + '/api/admin/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@example.test', password: process.env.TEST_ADMIN_PASSWORD, device_name: 'Other browser' }),
+    })
+    assert.equal(second.status, 200)
+    const other = (await second.json()).data.token
+    await dashboard.goto(admin + '/settings/security', { waitUntil: 'networkidle' })
+    await dashboard.getByText('Other browser', { exact: true }).waitFor({ timeout: 8000 })
+    await dashboard.getByRole('button', { name: 'End other sessions' }).click()
+    await dashboard.getByText('Other browser', { exact: true }).waitFor({ state: 'detached', timeout: 8000 })
+    assert.equal((await fetch(api + '/api/admin/me', { headers: { Authorization: 'Bearer ' + other } })).status, 401)
+    await checkLogout(dashboard, 'admin', token)
+    await dashboard.close()
+  }
+  {
+    const player = await browser.newPage()
+    await player.route('**/*', route => [frontend, api].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort())
+    await player.goto(frontend)
+    await player.evaluate(token => localStorage.setItem('tsada.token', token), process.env.TEST_PLAYER_TOKEN)
+    await player.goto(frontend + '/account', { waitUntil: 'networkidle' })
+    await checkLogout(player, 'player', process.env.TEST_PLAYER_TOKEN)
+    console.log('PASS player and admin session lists, remote revocation and server logout in Chromium')
   }
   console.log('PASS Nuxt SSR, blocked country and Chromium cross-origin search with preflight')
 } finally {

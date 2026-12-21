@@ -66,11 +66,32 @@ export const useAdminAuth = () => {
     token.value = null
   }
 
-  const logout = () => {
-    if (localStorage.getItem(TOKEN_STORAGE_KEY) === token.value) {
+  const clearLocalSession = (current: string) => {
+    if (localStorage.getItem(TOKEN_STORAGE_KEY) === current) {
       localStorage.removeItem(TOKEN_STORAGE_KEY)
     }
-    clearSession()
+    if (token.value === current) clearSession()
+  }
+
+  const logoutWarning = useState('logout-warning', () => false)
+  const logout = async () => {
+    const current = token.value
+    if (!current) return
+    clearLocalSession(current)
+    logoutWarning.value = false
+    try {
+      await $fetch('/api/admin/logout', {
+        baseURL: config.public.apiBaseUrl,
+        method: 'POST',
+        headers: { Authorization: `Bearer ${current}` },
+        timeout: 5000,
+        retry: 0,
+        keepalive: true,
+      })
+    } catch (error: any) {
+      // A 401 means the session has already expired or been revoked.
+      if (error?.response?.status !== 401 && !token.value) logoutWarning.value = true
+    }
   }
 
   const validateSession = async () => {
@@ -116,6 +137,7 @@ export const useAdminAuth = () => {
   }
 
   const setSession = (data: LoginResponse['data']) => {
+    logoutWarning.value = false
     localStorage.setItem(TOKEN_STORAGE_KEY, data.token)
     user.value = data.user
     token.value = data.token

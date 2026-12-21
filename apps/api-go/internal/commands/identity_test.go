@@ -76,10 +76,14 @@ func TestIsolatedIdentity(t *testing.T) {
 		t.Fatalf("unexpected concurrent verification results %d %d", a.status, b.status)
 	}
 	token, _ := a.data["token"].(string)
-	if token == "" || request("GET", "me", token, nil).status != 200 {
+	if len(token) != 43 || request("GET", "me", token, nil).status != 200 {
 		t.Fatal("new player cannot sign in")
 	}
-	_, err = db.Exec(ctx, `UPDATE personal_access_tokens SET expires_at=now()-interval '1 minute' WHERE tokenable_id=(SELECT id FROM users WHERE email='new@example.test')`)
+	var validTTL bool
+	if err := db.QueryRow(ctx, "SELECT expires_at-created_at=interval '168 hours' FROM access_tokens WHERE user_id=(SELECT id FROM users WHERE email='new@example.test')").Scan(&validTTL); err != nil || !validTTL {
+		t.Fatal("player token lifetime")
+	}
+	_, err = db.Exec(ctx, `UPDATE access_tokens SET expires_at=now()-interval '1 minute' WHERE user_id=(SELECT id FROM users WHERE email='new@example.test')`)
 	if err != nil || request("GET", "me", token, nil).status != 401 {
 		t.Fatal("expired token accepted")
 	}

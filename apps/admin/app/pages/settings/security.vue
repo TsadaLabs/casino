@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActiveSessions from '~/components/admin/ActiveSessions.vue'
 import SettingsSectionLayout from '~/components/admin/SettingsSectionLayout.vue'
 
 definePageMeta({
@@ -155,5 +156,6 @@ onMounted(async () => {
         </div>
       </div>
     </section>
+    <ActiveSessions />
   </SettingsSectionLayout>
 </template>

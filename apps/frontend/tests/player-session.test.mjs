@@ -89,3 +89,27 @@ test('late responses cannot override or revoke a replacement login', async () =>
     assert.equal(storage.get('tsada.token'), 'new')
   }
 })
+
+test('logout revokes the captured session without clearing a later login', async () => {
+  const { auth, storage } = session(async () => ({ data: { user: { id: 2 } } }))
+  await auth.restoreSession()
+  const pending = Promise.withResolvers()
+  let outgoing
+  globalThis.$fetch = (url, options) => {
+    outgoing = { url, options }
+    return pending.promise
+  }
+  const logout = auth.logout()
+  assert.equal(auth.token.value, null)
+  assert.equal(storage.has('tsada.token'), false)
+  assert.equal(outgoing.url, '/api/player/logout')
+  assert.equal(outgoing.options.method, 'POST')
+  assert.equal(outgoing.options.headers.Authorization, 'Bearer old')
+  assert.equal(outgoing.options.retry, 0)
+  globalThis.$fetch = async () => ({ data: { user: { id: 3 }, token: 'new' } })
+  await auth.exchangeOAuthCode('example')
+  pending.reject({ response: { status: 503 } })
+  await logout
+  assert.equal(auth.token.value, 'new')
+  assert.equal(storage.get('tsada.token'), 'new')
+})

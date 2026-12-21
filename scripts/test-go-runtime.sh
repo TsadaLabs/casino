@@ -44,23 +44,30 @@ compose run --rm -T --no-deps go-install
 test "$(sql casino_main_test "SELECT count(*), count(*) FILTER (WHERE is_active) FROM providers")" = '8|0'
 test "$(sql casino_main_test "SELECT count(*), count(*) FILTER (WHERE is_active OR cpay_currency_id IS NOT NULL) FROM provider_currency_routes")" = '9|0'
 test "$(sql casino_main_test "SELECT count(*) FROM provider_credentials")" = 0
-# Recreate RC2's main schema in a disposable copy with a customized, one-way payment route.
-compose exec -T go-postgres createdb -U postgres -T casino_main_test upgrade_main_test
-sql upgrade_main_test "DELETE FROM casino_migrations WHERE filename='main_007.sql';
- DELETE FROM provider_currency_routes;
- DELETE FROM providers;
+# Build the original RC2 schema with its exact migration history and an old bearer session.
+compose exec -T go-postgres createdb -U postgres upgrade_main_test
+upgrade_sql() { compose exec -T go-postgres psql -Xq -v ON_ERROR_STOP=1 -U postgres -d upgrade_main_test; }
+compose exec -T go-postgres pg_dump -U postgres -t public.casino_migrations casino_main_test | upgrade_sql
+sql upgrade_main_test "DELETE FROM casino_migrations WHERE version>(SELECT version FROM casino_migrations WHERE filename='main_006.sql')"
+for file in main_001.sql main_002.sql shared_001.sql main_003.sql main_004.sql main_005.sql main_006.sql; do
+  upgrade_sql < "apps/api-go/internal/schema/$file"
+done
+sql upgrade_main_test "WITH u AS (INSERT INTO users(email,role,email_verified_at) VALUES('upgrade@example.test','admin',now()) RETURNING id)
+ INSERT INTO personal_access_tokens(tokenable_type,tokenable_id,name,token)
+ SELECT 'App\\Models\\User',id,'old',repeat('0',64) FROM u;
  INSERT INTO providers(name,slug,type,is_active,config)
  VALUES ('Custom','cpay','payment',true,'{\"custom\":true}'),('Other','dummy','catalog',false,NULL);
  INSERT INTO provider_currency_routes(provider_id,currency_id,provider_currency_code,network_code,direction,is_active,cpay_currency_id)
  SELECT p.id,c.id,'XBT','BTC','deposit',true,'local' FROM providers p,currencies c WHERE p.slug='cpay' AND c.code='BTC';"
 for attempt in 1 2; do
   compose run --rm -T --no-deps -e 'CASINO_MIGRATE_DSN=postgres://postgres@go-postgres:5432/upgrade_main_test?sslmode=disable' go-install
+  test "$(sql upgrade_main_test "SELECT to_regclass('personal_access_tokens') IS NULL AND NOT EXISTS (SELECT FROM access_tokens) AND (SELECT is_called AND last_value=1 FROM access_tokens_id_seq) AND EXISTS(SELECT FROM users WHERE email='upgrade@example.test' AND role='admin')")" = t
   test "$(sql upgrade_main_test "SELECT count(*), count(*) FILTER (WHERE is_active) FROM providers")" = '8|1'
   test "$(sql upgrade_main_test "SELECT count(*) FROM providers WHERE slug='cpay' AND name='Custom' AND config->>'custom'='true' AND is_active")" = 1
   test "$(sql upgrade_main_test "SELECT count(*), count(*) FILTER (WHERE is_active) FROM provider_currency_routes")" = '8|1'
   test "$(sql upgrade_main_test "SELECT count(*) FROM provider_currency_routes WHERE direction='deposit' AND provider_currency_code='XBT' AND is_active AND cpay_currency_id='local'")" = 1
 done
-echo 'PASS disabled provider defaults and repeat upgrade with custom routes'
+echo 'PASS legacy session invalidation, disabled provider defaults and repeat upgrade with custom routes'
 for component in main slots; do
   compose exec -T go-postgres createdb -U postgres -T "casino_${component}_test" "contract_${component}_test"
 done
@@ -147,11 +154,11 @@ test "$(sql restored_main_test "SELECT sum(balance_minor) FROM wallets WHERE typ
 test "$(sql restored_main_test "SELECT sum(balance_minor) FROM wallets WHERE type='funds'")" = 99000132
 # Fresh restore targets have no prior sessions. Invalidate the copied credentials
 # while closed, before allowing a client to connect.
-test "$(sql restored_main_test "SELECT count(*)>0 FROM personal_access_tokens")" = t
+test "$(sql restored_main_test "SELECT count(*)>0 FROM access_tokens")" = t
 sql restored_main_test "BEGIN; UPDATE casino_availability SET mode='closed';
- DELETE FROM personal_access_tokens; DELETE FROM account_challenges; DELETE FROM login_challenges;
+ DELETE FROM access_tokens; DELETE FROM account_challenges; DELETE FROM login_challenges;
  DELETE FROM oauth_state; DELETE FROM oauth_exchange; COMMIT;"
-test "$(sql restored_main_test "SELECT count(*) FROM personal_access_tokens")" = 0
+test "$(sql restored_main_test "SELECT count(*) FROM access_tokens")" = 0
 test "$(sql restored_main_test "SELECT count(*) FROM rank_xp_entries WHERE awarded_wager_minor=1000000")" = 1
 test "$(sql restored_main_test "SELECT count(*) FROM bets WHERE is_closed AND bet_minor=payout_minor")" = 1
 test "$(sql restored_slots_test "SELECT count(*) FROM slotegrator_games WHERE game_id IS NOT NULL")" = 1
@@ -161,5 +168,5 @@ compose up -d --wait --no-deps go-restored
 compose exec -T go-restored sh -ec 'wget -S -O /dev/null http://127.0.0.1:8080/api/public/languages 2>&1 | grep -q "503 Service Unavailable"'
 sql restored_main_test "UPDATE casino_availability SET mode='open'"
 compose run --rm -T --no-deps -e CASINO_CHECK_RESTORED=yes go-check -test.run '^TestRestoredLogin$'
-test "$(sql restored_main_test 'SELECT count(*) FROM personal_access_tokens')" = 1
+test "$(sql restored_main_test 'SELECT count(*) FROM access_tokens')" = 1
 echo 'PASS restored API with isolated Redis, maintenance and fresh admin login'

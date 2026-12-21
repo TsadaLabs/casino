@@ -1,3 +1,4 @@
+DELETE /api/admin/auth/sessions/{session} admin
 DELETE /api/admin/banner-placements/{placement} admin
 DELETE /api/admin/banner-placements/{placement}/banners/{bannerId} admin
 DELETE /api/admin/banners/{banner} admin
@@ -16,6 +17,8 @@ DELETE /api/admin/rules/{rule} admin
 DELETE /api/admin/settings/footer/links/{link} admin
 DELETE /api/admin/settings/footer/sections/{section} admin
 DELETE /api/admin/tags/{tag} admin
+DELETE /api/player/auth/sessions/{session} player
+GET /api/admin/auth/sessions admin
 GET /api/admin/banner-placements admin
 GET /api/admin/banner-placements/{placement} admin
 GET /api/admin/banner-placements/{placement}/banners admin
@@ -86,6 +89,7 @@ GET /api/admin/transactions/{transaction} admin
 GET /api/admin/user-tags admin
 GET /api/admin/withdrawal-requests admin
 GET /api/admin/withdrawal-requests/{withdrawalRequest} admin
+GET /api/player/auth/sessions player
 GET /api/player/bets player
 GET /api/player/bets/{bet} player
 GET /api/player/bonuses player
@@ -149,6 +153,7 @@ POST /api/admin/games admin
 POST /api/admin/games/disable-without-images admin
 POST /api/admin/languages admin
 POST /api/admin/login public
+POST /api/admin/logout admin
 POST /api/admin/media/images/complete admin
 POST /api/admin/media/images/presign admin
 POST /api/admin/players/{player}/bonuses admin
@@ -192,6 +197,7 @@ POST /api/player/bonuses/{userBonus}/cancel player
 POST /api/player/deposit-requests player
 POST /api/player/email-verification/request player
 POST /api/player/email-verification/verify player
+POST /api/player/logout player
 POST /api/player/oauth/exchange public
 POST /api/player/sessions player
 POST /api/player/wallets/{wallet}/deposit-address player

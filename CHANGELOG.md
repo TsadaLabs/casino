@@ -4,6 +4,18 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.3.0-rc.5 - 2026-12-21
+
+### Session management
+
+- Admin and player sign-ins now issue random opaque bearer tokens. Sessions expire 12 hours after administrator login and seven days after player login. Password changes revoke all sessions for that account.
+- View and revoke sessions in **Settings → Security** or **Account → Info**. Logout revokes the current session on the server. If the server cannot confirm logout, the client clears the local session and displays a warning.
+- **All active sessions will end on upgrade.** The migration `main_008.sql` retires the previous token table. Everyone must sign in again. Confirm that admin credentials and player sign-in methods are available before starting maintenance. See [session migration and recovery](https://github.com/TsadaLabs/casino/blob/v0.3.0-rc.5/docs/go-runtime.md#session-migration-and-recovery).
+
+### Installation and compatibility
+
+On managed RC4 installations with the RC4 agent, select **Preview** in **Settings → Updates**. For a fresh installation or an explicit upgrade from a managed RC1 through RC4 installation, follow the [RC5 operator guide](https://github.com/TsadaLabs/casino/blob/v0.3.0-rc.5/docs/go-runtime.md). Keep both database backups. This prerelease is for isolated evaluation with synthetic data.
+
 ## 0.3.0-rc.4 - 2026-12-21
 
 ### Added

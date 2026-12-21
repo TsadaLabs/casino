@@ -3,6 +3,8 @@ package acceptance
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/png"
@@ -93,8 +95,13 @@ func TestStandalone(t *testing.T) {
 	login := call(t, "POST", "/api/admin/login", "", object{"email": "admin@example.test", "password": os.Getenv("CASINO_ADMIN_PASSWORD")}, 200)
 	data, _ := login["data"].(object)
 	token, _ := data["token"].(string)
-	if token == "" {
-		t.Fatal("missing login token")
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	if err != nil || len(raw) != 32 || len(token) != 43 {
+		t.Fatal("invalid opaque login token")
+	}
+	digest := sha256.Sum256([]byte(token))
+	if err := reader.QueryRow(ctx, "SELECT expires_at-created_at=interval '12 hours' FROM access_tokens WHERE token_hash=$1", digest[:]).Scan(&ok); err != nil || !ok {
+		t.Fatal("admin token hash or lifetime")
 	}
 	call(t, "GET", "/api/admin/me", token, nil, 200)
 	call(t, "GET", "/ops/jobs", "", nil, 401)
@@ -162,6 +169,18 @@ func TestStandalone(t *testing.T) {
 			t.Fatal("outbox unfinished")
 		case <-time.After(100 * time.Millisecond):
 		}
+	}
+	// A grant issued before logout must not authorize a new private subscription.
+	session := call(t, "POST", "/api/admin/login", "", object{"email": "admin@example.test", "password": os.Getenv("CASINO_ADMIN_PASSWORD")}, 200)["data"].(object)["token"].(string)
+	pending := call(t, "POST", "/api/broadcasting/auth", session, object{"socket_id": hello["socket_id"], "channel_name": ch}, 200)
+	call(t, "POST", "/api/admin/logout", session, nil, 204)
+	call(t, "POST", "/api/broadcasting/auth", session, object{"socket_id": hello["socket_id"], "channel_name": ch}, 401)
+	if err := ws.WriteJSON(object{"event": "pusher:subscribe", "data": object{"channel": ch, "auth": pending["auth"]}}); err != nil {
+		t.Fatal("subscription write failed")
+	}
+	ws.SetReadDeadline(time.Now().Add(4 * time.Second))
+	if _, _, err := ws.ReadMessage(); err == nil || !websocket.IsCloseError(err, websocket.CloseAbnormalClosure, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+		t.Fatal("revoked session did not close the socket", err)
 	}
 }
 

@@ -2,6 +2,13 @@
 
 [Current guide](go-runtime.md) · [Archived reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference)
 
+## RC5 · Go login sessions
+
+- Replaced the Sanctum token format with 32 random bytes encoded as base64url and a unique SHA-256 digest in `access_tokens`. Expiry is absolute at 12 hours for admins and seven days for players. Password changes revoke all sessions for the affected user.
+- Added six HTTP routes for logout, listing and revoking sessions, bringing the inventory to 228. The admin Security page and player Account page support ending one or all other sessions.
+- The isolated tests rebuilt the original RC2 schema with an old session, migrated twice and verified that the account and ID sequence survived while old credentials did not. The full Go suite passed, including denial of a pending WebSocket grant after logout and a paired database restore. Both Nuxt suites passed (12 admin and 8 player tests). The local Chromium run verified remote revocation, both logout flows and rejection of the old credentials.
+- Publishing RC5 leaves existing installations unchanged. Before upgrading, read [session migration and recovery](go-runtime.md#session-migration-and-recovery). Previously issued sessions will end.
+
 ## RC4 dashboard channels
 
 - Added the owner-only `set_channel` action to the admin API and host socket. The host persists Stable or Preview, clears any prepared plan and checks releases again. Scheduled work blocks channel changes. The unattended timer stays stable-only.
