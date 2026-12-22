@@ -4,6 +4,13 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-22
+
+### Mobile player navigation
+
+- The floating Home button and compact toolbar keep promotions, categories, game search and the menu within reach. Players can tap game cards through the gap between the controls.
+- Searching from another page now brings the search field into view above the toolbar. This release adds no database migrations. Installations older than v0.5.0 still require the [static player operator upgrade](https://github.com/TsadaLabs/casino/blob/v0.5.1/docs/go-runtime.md#static-player-upgrade).
+
 ## 0.5.0 - 2026-12-22
 
 ### Static player frontend
