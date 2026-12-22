@@ -203,6 +203,7 @@ POST /api/player/sessions player
 POST /api/player/wallets/{wallet}/deposit-address player
 POST /api/player/withdrawal-requests player
 POST /api/public/sessions public
+POST /api/public/visit public
 PUT /api/admin/banner-placements/{placement} admin
 PUT /api/admin/banner-placements/{placement}/banners/{bannerId} admin
 PUT /api/admin/banners/{banner} admin

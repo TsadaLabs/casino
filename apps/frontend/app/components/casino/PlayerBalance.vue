@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { usePlayerWallets } from '~/composables/usePlayerWallets'
+import { ref, computed } from 'vue'
 import BottomSheet from '~/components/casino/BottomSheet.vue'
 
 const { wallets, selectedWallet, selectWallet } = usePlayerWallets()

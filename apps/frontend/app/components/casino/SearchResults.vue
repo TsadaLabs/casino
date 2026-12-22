@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { usePublicData } from '~/composables/usePublicData'
+import { ref, computed, onBeforeUnmount, watch } from 'vue'
+import GameCard from '~/components/game/GameCard.vue'
 import type { GameImage } from '~/utils/gameImage'
 
 type SearchGameItem = {
@@ -19,7 +21,6 @@ const props = defineProps<{
   query: string
 }>()
 
-const config = useRuntimeConfig()
 const debouncedQuery = ref(props.query.trim())
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -43,17 +44,10 @@ onBeforeUnmount(() => {
   }
 })
 
-const endpoint = computed(() => '/api/public/games')
-
-const { data, pending, error } = await useFetch<SearchResponse>(endpoint, {
-  baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-  key: () => `home-search-${debouncedQuery.value}`,
-  query: computed(() => ({
-    per_page: 24,
-    search: debouncedQuery.value,
-  })),
-  watch: [debouncedQuery],
-})
+const { data, pending, error } = usePublicData<SearchResponse>('/api/public/games', () => ({
+  per_page: 24,
+  search: debouncedQuery.value,
+}))
 
 const items = computed(() => data.value?.data ?? [])
 </script>

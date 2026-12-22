@@ -12,7 +12,7 @@ func (s *suite) regressions(t *testing.T) {
 		"admin/register": 404, "admin/login": 422, "admin/resend-otp": 422, "admin/verify-otp": 422,
 		"hooks/cpay": 401, "hooks/slotegrator": 200, "internal/frontend-tracking/bootstrap": 403,
 		"player/auth/verify": 422, "player/auth/start": 422, "player/auth/resend": 422,
-		"player/oauth/exchange": 422, "public/sessions": 422,
+		"player/oauth/exchange": 422, "public/sessions": 422, "public/visit": 403,
 	} {
 		t.Run("public validation/"+path, func(t *testing.T) {
 			data := s.request(t, "POST", "/api/"+path, "", object{}, want)

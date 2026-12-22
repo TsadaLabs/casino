@@ -130,7 +130,7 @@ func TestRouteContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := commands.Options{PublicAPI: "https://api.example.test", PlayerOrigin: "https://player.example.test", ProviderCipher: key, SlotURL: "https://slots.example.test/api/v1"}
+	opts := commands.Options{TrackingToken: strings.Repeat("t", 32), PublicAPI: "https://api.example.test", PlayerOrigin: "https://player.example.test", ProviderCipher: key, SlotURL: "https://slots.example.test/api/v1"}
 	readapi.RegisterWithProviders(&s.m, contractDB(t, "reader", "main"), contractDB(t, "reader", "slots"), opts.ProviderDefaults())
 	commands.Register(&s.m, s.db, contractDB(t, "writer", "slots"), opts)
 	s.admin = s.session(t, "admin")
@@ -182,6 +182,28 @@ func TestRouteContracts(t *testing.T) {
 	})
 	t.Run("domain", func(t *testing.T) { s.domain(t) })
 	t.Run("encrypted provider settings", func(t *testing.T) { s.providerSettings(t, opts) })
+	t.Run("anonymous player attribution", func(t *testing.T) {
+		for i := 0; i < 2; i++ {
+			r := httptest.NewRequest("POST", "/api/public/visit", strings.NewReader(`{
+				"visitorId":"a252be22-3aad-49af-a144-cd4e97353e35",
+				"sessionId":"3140a4e2-1fd2-4272-83c7-65b124d0d197",
+				"path":"/?utm_source=fixture&code=discard","userId":"1","country":"CY"}`))
+			r.Header.Set("Origin", opts.PlayerOrigin)
+			r.Header.Set("CF-IPCountry", "DE")
+			w := httptest.NewRecorder()
+			s.m.ServeHTTP(w, r)
+			if w.Code != 200 {
+				t.Fatalf("visit returned %d", w.Code)
+			}
+		}
+		var count int
+		err := s.db.QueryRow(t.Context(), `SELECT count(*) FROM frontend_sessions
+			WHERE session_id='3140a4e2-1fd2-4272-83c7-65b124d0d197' AND user_id IS NULL
+			AND entry_country='DE' AND utm_source='fixture' AND entry_url='https://player.example.test/?utm_source=fixture'`).Scan(&count)
+		if err != nil || count != 1 {
+			t.Fatal("anonymous visit did not preserve the first session")
+		}
+	})
 	s.regressions(t)
 }
 func (s *suite) domain(t *testing.T) {

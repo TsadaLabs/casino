@@ -22,7 +22,7 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml
 ## Service mapping
 
 - Go backend: `api`, `worker`, `scheduler`, `websocket`, `migrate`
-- Frontend (Nuxt): `frontend`
+- Frontend (Vue and Vite): `frontend`
 - Admin (Nuxt): `admin`
 - Test API (isolated profile): `api-go-test`
 

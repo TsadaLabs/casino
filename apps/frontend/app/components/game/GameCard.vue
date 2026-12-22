@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { gameImageSrcset, resolveGameImageUrl } from '~/utils/gameImage'
+import { ref, computed } from 'vue'
 import type { GameImage } from '~/utils/gameImage'
 
 type GameCardGame = {
@@ -72,7 +73,7 @@ const handleImageError = () => {
 </script>
 
 <template>
-  <NuxtLink
+  <RouterLink
     v-if="resolvedTo"
     :to="resolvedTo"
     :aria-label="accessibleLabel"
@@ -95,7 +96,7 @@ const handleImageError = () => {
     >
       {{ resolvedBadge }}
     </span>
-  </NuxtLink>
+  </RouterLink>
 
   <article v-else :class="cardClass" :aria-label="resolvedName || undefined">
     <img

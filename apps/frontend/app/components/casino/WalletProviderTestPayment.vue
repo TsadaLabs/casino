@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { useCountryBlocking } from '~/composables/useCountryBlocking'
+import { ref, computed, watch } from 'vue'
+
 type ProviderRoute = {
   id: number
   network_code: string
@@ -16,7 +22,6 @@ const props = defineProps<{
   direction: 'deposit' | 'withdrawal'
 }>()
 
-const config = useRuntimeConfig()
 const { authHeader } = usePlayerAuth()
 const { blockFromError } = useCountryBlocking()
 
@@ -123,9 +128,9 @@ const submit = async () => {
           },
         }
 
-    await $fetch(endpoint, {
+    await ofetch(endpoint, {
       method: 'POST',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value,
       body,
     })

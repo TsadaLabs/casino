@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 type CountryBlockDetails = {
   incidentId: string | null
   message: string
@@ -15,15 +17,15 @@ const isCountryBlockedError = (error: any): boolean => {
   return errorCode === 'country_blocked' || statusCode === 451
 }
 
-export const useCountryBlocking = () => {
-  const isBlocked = useState<boolean>('country-blocked:is-blocked', () => false)
-  const details = useState<CountryBlockDetails>('country-blocked:details', () => ({
+const createState = () => {
+  const isBlocked = ref<boolean>(false)
+  const details = ref<CountryBlockDetails>({
     incidentId: null,
     message: DEFAULT_COUNTRY_BLOCK_MESSAGE,
     countryCode: null,
     brandName: 'TSADACASINO',
     squareLogoUrl: null,
-  }))
+  })
 
   const block = (payload?: {
     incidentId?: string | null
@@ -69,3 +71,6 @@ export const useCountryBlocking = () => {
     blockFromError,
   }
 }
+
+const state = createState()
+export const useCountryBlocking = () => state

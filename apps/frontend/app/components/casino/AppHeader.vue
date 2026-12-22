@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { usePlayerWallets } from '~/composables/usePlayerWallets'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import AccountMenu from '~/components/casino/AccountMenu.vue'
-import PlayerBalance from '~/components/casino/PlayerBalance.vue'
-import WalletModal from '~/components/casino/WalletModal.vue'
 import { useDemoMode } from '~/composables/useDemoMode'
+import { home } from '~/composables/useCasinoState'
+
+const WalletModal = defineAsyncComponent(() => import('./WalletModal.vue'))
+const PlayerBalance = defineAsyncComponent(() => import('./PlayerBalance.vue'))
 
 const props = withDefaults(defineProps<{
   name?: string
@@ -70,15 +74,16 @@ onMounted(async () => {
   <header class="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/95 backdrop-blur">
     <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
       <div class="flex items-center gap-2">
-        <NuxtLink to="/" class="flex shrink-0 items-center text-lg font-bold tracking-wide text-emerald-400">
+        <RouterLink to="/" class="flex shrink-0 items-center text-lg font-bold tracking-wide text-emerald-400">
+          <span v-if="home.pending.value" class="h-7 w-28 rounded bg-slate-800" aria-label="Home" />
           <img
-            v-if="props.horizontalLogoUrl"
+            v-else-if="props.horizontalLogoUrl"
             :src="props.horizontalLogoUrl"
             :alt="props.name"
             class="h-8 w-auto max-w-40 object-contain object-left sm:h-9 sm:max-w-52"
           >
           <span v-else>{{ props.name }}</span>
-        </NuxtLink>
+        </RouterLink>
         <span
           v-if="isDemoModeEnabled"
           class="rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-300"
@@ -110,23 +115,24 @@ onMounted(async () => {
           />
         </template>
         <template v-else>
-          <NuxtLink
+          <RouterLink
             to="/login"
             class="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-slate-500 hover:bg-slate-900 sm:px-4 sm:text-sm"
           >
             Login
-          </NuxtLink>
-          <NuxtLink
+          </RouterLink>
+          <RouterLink
             to="/register"
             class="rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 sm:px-4 sm:text-sm"
           >
             Register
-          </NuxtLink>
+          </RouterLink>
         </template>
       </div>
     </div>
 
     <WalletModal
+      v-if="isWalletModalOpen"
       :open="isWalletModalOpen"
       initial-tab="deposit"
       @close="closeWalletModal"

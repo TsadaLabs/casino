@@ -1,20 +1,30 @@
 {
-  "name": "app",
+  "name": "casino-player",
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "nuxt build",
-    "dev": "nuxt dev",
-    "generate": "nuxt generate",
-    "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "dev": "vite",
+    "build": "vite build && vite build --ssr app/prerender.ts --outDir .cache/ssg && node scripts/generate.mjs",
+    "generate": "npm run build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@nuxtjs/tailwindcss": "^6.13.2",
-    "nuxt": "^4.3.1",
+    "ofetch": "^1.5.1",
     "pusher-js": "^8.4.0",
     "qrcode": "^1.5.4",
     "vue": "^3.5.28",
     "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "autoprefixer": "^10.4.24",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vue-tsc": "^3.2.5"
   }
 }

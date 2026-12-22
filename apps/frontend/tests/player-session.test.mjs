@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ref } from 'vue'
-import { usePlayerAuth } from '../app/composables/usePlayerAuth.ts'
+import { createPlayerAuth } from '../app/composables/usePlayerAuth.ts'
 
 function session(fetch, savedToken = 'old') {
   const storage = new Map([['tsada.player', JSON.stringify({ id: 1, wallets: [{ id: 42 }] })]])
@@ -11,11 +10,8 @@ function session(fetch, savedToken = 'old') {
     setItem: (key, value) => storage.set(key, value),
     removeItem: key => storage.delete(key),
   }
-  globalThis.useRuntimeConfig = () => ({ public: { apiBaseUrl: 'https://api.example.test' } })
-  globalThis.useCountryBlocking = () => ({ blockFromError: () => false })
-  globalThis.useState = (_, init) => ref(init())
-  globalThis.$fetch = fetch
-  return { auth: usePlayerAuth(), storage }
+  const auth = createPlayerAuth((...args) => fetch(...args))
+  return { auth, storage, setFetch: next => { fetch = next } }
 }
 
 test('a cached player without a token is a guest and makes no request', async () => {
@@ -55,9 +51,9 @@ test('401 on startup removes both legacy storage keys', async () => {
 })
 
 test('401 on revalidation signs out an active player', async () => {
-  const { auth, storage } = session(async () => ({ data: { user: { id: 2 } } }))
+  const { auth, storage, setFetch } = session(async () => ({ data: { user: { id: 2 } } }))
   await auth.restoreSession()
-  globalThis.$fetch = async () => { throw { response: { status: 401 } } }
+  setFetch(async () => { throw { response: { status: 401 } } })
   await auth.refreshPlayer()
   assert.equal(auth.player.value, null)
   assert.equal(auth.token.value, null)
@@ -77,9 +73,9 @@ test('a temporary error preserves the token but does not restore the cached play
 test('late responses cannot override or revoke a replacement login', async () => {
   for (const status of [200, 401]) {
     const pending = Promise.withResolvers()
-    const { auth, storage } = session(() => pending.promise)
+    const { auth, storage, setFetch } = session(() => pending.promise)
     const ready = auth.restoreSession()
-    globalThis.$fetch = async () => ({ data: { user: { id: 3 }, token: 'new' } })
+    setFetch(async () => ({ data: { user: { id: 3 }, token: 'new' } }))
     await auth.exchangeOAuthCode('example')
     if (status === 401) pending.reject({ response: { status } })
     else pending.resolve({ data: { user: { id: 2 } } })
@@ -91,14 +87,14 @@ test('late responses cannot override or revoke a replacement login', async () =>
 })
 
 test('logout revokes the captured session without clearing a later login', async () => {
-  const { auth, storage } = session(async () => ({ data: { user: { id: 2 } } }))
+  const { auth, storage, setFetch } = session(async () => ({ data: { user: { id: 2 } } }))
   await auth.restoreSession()
   const pending = Promise.withResolvers()
   let outgoing
-  globalThis.$fetch = (url, options) => {
+  setFetch((url, options) => {
     outgoing = { url, options }
     return pending.promise
-  }
+  })
   const logout = auth.logout()
   assert.equal(auth.token.value, null)
   assert.equal(storage.has('tsada.token'), false)
@@ -106,7 +102,7 @@ test('logout revokes the captured session without clearing a later login', async
   assert.equal(outgoing.options.method, 'POST')
   assert.equal(outgoing.options.headers.Authorization, 'Bearer old')
   assert.equal(outgoing.options.retry, 0)
-  globalThis.$fetch = async () => ({ data: { user: { id: 3 }, token: 'new' } })
+  setFetch(async () => ({ data: { user: { id: 3 }, token: 'new' } }))
   await auth.exchangeOAuthCode('example')
   pending.reject({ response: { status: 503 } })
   await logout

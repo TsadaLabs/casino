@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePublicData } from '~/composables/usePublicData'
+import { useSeoMeta } from '~/composables/useSeoMeta'
+import { ref, computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import GameCard from '~/components/game/GameCard.vue'
 import type { GameImage } from '~/utils/gameImage'
 
 type CategoryItem = {
@@ -30,30 +36,14 @@ type CategoryGamesResponse = {
 }
 
 const route = useRoute()
-const config = useRuntimeConfig()
 
 const slug = computed(() => String(route.params.slug ?? ''))
 
-const { data: categoryData, pending: categoryPending, error: categoryError } = await useFetch<CategoryShowResponse>(
-  () => `/api/public/categories/${slug.value}`,
-  {
-    baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-    key: () => `category-show-${slug.value}`,
-    watch: [slug],
-  },
-)
+const { data: categoryData, pending: categoryPending, error: categoryError } = usePublicData<CategoryShowResponse>(() => `/api/public/categories/${encodeURIComponent(slug.value)}`)
 
-const { data: gamesData, pending: gamesPending, error: gamesError } = await useFetch<CategoryGamesResponse>(
-  () => `/api/public/categories/${slug.value}/games`,
-  {
-    baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-    key: () => `category-games-${slug.value}`,
-    watch: [slug],
-    query: {
-      per_page: 24,
-    },
-  },
-)
+const { data: gamesData, pending: gamesPending, error: gamesError } = usePublicData<CategoryGamesResponse>(() => `/api/public/categories/${encodeURIComponent(slug.value)}/games`, {
+  per_page: 24,
+})
 
 const categorySeoTitle = computed(() => {
   const category = categoryData.value?.data
@@ -127,7 +117,7 @@ watch(gamesData, (value) => {
 })
 
 const tryLoadMoreIfNeeded = () => {
-  if (import.meta.server || !nextCursor.value || loadingMore.value) {
+  if (!nextCursor.value || loadingMore.value) {
     return
   }
 
@@ -148,8 +138,8 @@ const loadMore = async () => {
   loadingMore.value = true
 
   try {
-    const response = await $fetch<CategoryGamesResponse>(`/api/public/categories/${slug.value}/games`, {
-      baseURL: config.public.apiBaseUrl,
+    const response = await ofetch<CategoryGamesResponse>(`/api/public/categories/${encodeURIComponent(slug.value)}/games`, {
+      baseURL: config.apiBaseUrl,
       query: {
         per_page: 24,
         cursor: nextCursor.value,
@@ -206,7 +196,7 @@ onBeforeUnmount(() => {
       <h1 class="text-xl font-bold sm:text-2xl">
         {{ categoryData?.data?.name ?? 'Category' }}
       </h1>
-      <NuxtLink to="/categories" class="text-sm text-emerald-400 hover:text-emerald-300">Back to categories</NuxtLink>
+      <RouterLink to="/categories" class="text-sm text-emerald-400 hover:text-emerald-300">Back to categories</RouterLink>
     </div>
 
     <div v-if="categoryError" class="rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200">

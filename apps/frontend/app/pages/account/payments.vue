@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { ref, onMounted, watch } from 'vue'
 
 type PlayerPayment = {
   id: number
@@ -35,7 +39,6 @@ type PlayerPaymentsResponse = {
   }
 }
 
-const config = useRuntimeConfig()
 const { authHeader } = usePlayerAuth()
 
 const payments = ref<PlayerPayment[]>([])
@@ -92,9 +95,9 @@ const fetchPayments = async (cursor: string | null = null) => {
   }
 
   try {
-    const response = await $fetch<PlayerPaymentsResponse>('/api/player/payments', {
+    const response = await ofetch<PlayerPaymentsResponse>('/api/player/payments', {
       method: 'GET',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       query: {
         per_page: 20,
         cursor: cursor ?? undefined,

@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { usePlayerWallets } from '~/composables/usePlayerWallets'
+import { useBootstrap } from '~/composables/useBootstrap'
+import { ref, computed, watch, defineAsyncComponent } from 'vue'
 import type { PublicPaymentCurrency, PublicPaymentProvider } from '~/composables/useBootstrap'
 import type { PlayerWallet } from '~/composables/usePlayerWallets'
 import BottomSheet from '~/components/casino/BottomSheet.vue'
-import WalletProviderCrypto from './WalletProviderCrypto.vue'
-import WalletProviderTestPayment from './WalletProviderTestPayment.vue'
+
+const WalletProviderCrypto = defineAsyncComponent(() => import('./WalletProviderCrypto.vue'))
+const WalletProviderTestPayment = defineAsyncComponent(() => import('./WalletProviderTestPayment.vue'))
 
 const props = defineProps<{
   open: boolean
@@ -21,7 +24,7 @@ const {
   paymentProviders: paymentProviderCatalog,
   error: bootstrapError,
   status: bootstrapStatus,
-} = await useBootstrap()
+} = useBootstrap()
 
 const activeTab = ref<'deposit' | 'withdrawal'>('deposit')
 const selectedProviderId = ref<number | null>(null)
@@ -190,7 +193,7 @@ watch(() => props.open, (isOpen) => {
 
   activeTab.value = props.initialTab ?? 'deposit'
   resetSelection()
-})
+}, { immediate: true })
 
 watch(activeTab, (value, oldValue) => {
   if (!props.open || value === oldValue) {

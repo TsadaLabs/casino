@@ -5,13 +5,15 @@
 **/.env
 **/.env.*
 
-# Never overlay local Nuxt builds or host dependencies onto release images.
+# Never overlay local builds or host dependencies onto release images.
 apps/admin/node_modules
 apps/admin/.nuxt
 apps/admin/.output
 apps/frontend/node_modules
 apps/frontend/.nuxt
 apps/frontend/.output
+apps/frontend/dist
+apps/frontend/.cache
 
 apps/api
 apps/api-go/.build

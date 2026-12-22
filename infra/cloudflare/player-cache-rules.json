@@ -1,0 +1,14 @@
+[
+  {
+    "description": "Cache versioned player files and public artwork",
+    "expression": "(http.host eq \"play.example.test\" and http.request.method in {\"GET\" \"HEAD\"} and (starts_with(http.request.uri.path, \"/assets/\") or starts_with(http.request.uri.path, \"/banners/\") or starts_with(http.request.uri.path, \"/ranks/\") or http.request.uri.path eq \"/favicon.ico\"))",
+    "action": "set_cache_settings",
+    "action_parameters": { "cache": true }
+  },
+  {
+    "description": "Bypass cache for player documents and dynamic services",
+    "expression": "(http.host in {\"api.example.test\" \"ws.example.test\"} or (http.host eq \"play.example.test\" and not (starts_with(http.request.uri.path, \"/assets/\") or starts_with(http.request.uri.path, \"/banners/\") or starts_with(http.request.uri.path, \"/ranks/\") or http.request.uri.path eq \"/favicon.ico\")))",
+    "action": "set_cache_settings",
+    "action_parameters": { "cache": false }
+  }
+]

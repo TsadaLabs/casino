@@ -20,7 +20,7 @@ const isActive = (to: string) => {
 
 <template>
   <nav class="mt-6 flex flex-wrap gap-2">
-    <NuxtLink
+    <RouterLink
       v-for="item in props.items"
       :key="item.to"
       :to="item.to"
@@ -30,6 +30,6 @@ const isActive = (to: string) => {
         : 'border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-800'"
     >
       {{ item.label }}
-    </NuxtLink>
+    </RouterLink>
   </nav>
 </template>

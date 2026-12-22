@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { useCountryBlocking } from '~/composables/useCountryBlocking'
+import { ref, computed, watch } from 'vue'
 import QRCode from 'qrcode'
 
 type ProviderRoute = {
@@ -36,7 +41,6 @@ const props = defineProps<{
   direction: 'deposit' | 'withdrawal'
 }>()
 
-const config = useRuntimeConfig()
 const { authHeader } = usePlayerAuth()
 const { blockFromError } = useCountryBlocking()
 
@@ -83,9 +87,9 @@ const loadAddress = async () => {
   errorMessage.value = ''
 
   try {
-    const response = await $fetch<WalletAddressResponse>(`/api/player/wallets/${props.walletId}/deposit-address`, {
+    const response = await ofetch<WalletAddressResponse>(`/api/player/wallets/${props.walletId}/deposit-address`, {
       method: 'POST',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value,
       body: {
         provider_currency_route_id: props.selectedRouteId,
@@ -178,9 +182,9 @@ const submitWithdrawal = async () => {
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 
   try {
-    const response = await $fetch<{ data?: { withdrawal_status?: string; approval_required?: boolean } }>('/api/player/withdrawal-requests', {
+    const response = await ofetch<{ data?: { withdrawal_status?: string; approval_required?: boolean } }>('/api/player/withdrawal-requests', {
       method: 'POST',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value,
       body: {
         amount: amountMajor,

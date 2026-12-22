@@ -8,13 +8,13 @@ Discuss major architectural changes with maintainers before implementation. Desc
 
 1. Create a focused topic branch from `main`. Release maintainers push `v*` tags to publish container images.
 2. Make one independently reviewable change. Write a short imperative commit subject. Recent history uses both plain subjects and scoped prefixes such as `feat:`. Put the reason for a non-obvious choice in the commit or pull request.
-3. Follow the surrounding Go and Nuxt patterns. Use gofmt for Go, Vue single-file components and existing composables for UI behavior. Keep business rules in the API and reuse existing services. Keep credentials, production data and unrelated generated files out of the patch.
+3. Follow the surrounding Go and Vue patterns. Use gofmt for Go, Vue single-file components and existing composables for UI behavior. Keep business rules in the API and reuse existing services. Keep credentials, production data and unrelated generated files out of the patch.
 4. Run the relevant checks below. Update setup, API or operator documentation in English for behavior and configuration changes. Add a changelog entry for a user-visible change and preserve third-party attribution.
 5. Open a pull request against the default branch. Link the issue, explain architecture and upgrade impact, identify security and financial risks, and report the checks run and their results. Provide sanitized UI evidence when helpful. Maintainers review the diff and may request changes or decline it. Submission does not guarantee acceptance.
 
 ## Tests, migrations and compatibility
 
-Run application commands in Docker. Use `./scripts/test-safe.sh --filter=TestName` during development and `./scripts/test-safe.sh` for the API suite. Build each affected Nuxt app and check its changed flow locally. Report any check that could not run. Include regression tests for changed financial, authorization, validation and retry behavior. Use synthetic data. [Commands and domain conventions](AGENTS.md)
+Run application commands in Docker. Use `./scripts/test-safe.sh --filter=TestName` during development and `./scripts/test-safe.sh` for the API suite. Build each affected client app and check its changed flow locally. Report any check that could not run. Include regression tests for changed financial, authorization, validation and retry behavior. Use synthetic data. [Commands and domain conventions](AGENTS.md)
 
 Append an embedded migration to `apps/api-go/internal/schema` for the correct database and register it in `migrate.go`. Preserve all existing checksums. Account for existing records, uniqueness and old workers running during rollout. Document backfills, deployment order, data loss risks and recovery steps. Where rollback cannot restore data, say so. Preserve existing API fields, status codes, provider callback contracts and queued payloads unless an explicitly reviewed transition changes them.
 

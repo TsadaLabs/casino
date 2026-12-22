@@ -1,11 +1,5 @@
 import { computed } from 'vue'
-import {
-  categoryMenu,
-  newReleases,
-  popularGames,
-  publishers as publisherNames,
-  stakeStylePicks,
-} from '~/data/home'
+import { sharedResource } from './usePublicData'
 import type { GameImage } from '~/utils/gameImage'
 
 type HomeApiItem = {
@@ -83,21 +77,10 @@ type CasinoLobbySettings = {
   publishers_menu_order: number
 }
 
-const toSlug = (value: string) => {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, '-')
-}
+export const home = sharedResource<HomeApiResponse>('/api/public/home')
 
-export const useCasinoState = async () => {
-  const config = useRuntimeConfig()
-
-  const { data } = await useFetch<HomeApiResponse>('/api/public/home', {
-    baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-    key: 'casino-state-home',
-  })
+export const useCasinoState = () => {
+  const { data } = home
 
   const casinoName = computed(() => {
     return data.value?.data?.settings?.general?.name ?? 'TSADACASINO'
@@ -124,98 +107,21 @@ export const useCasinoState = async () => {
     }
   })
 
-  const categories = computed<CasinoMenuItem[]>(() => {
-    const items = data.value?.data?.categories
-
-    if (Array.isArray(items)) {
-      return items.map(item => ({
-        name: item.name,
-        slug: item.slug,
-      }))
-    }
-
-    return categoryMenu.map(name => ({
-      name,
-      slug: toSlug(name),
-    }))
-  })
-
-  const publishers = computed<CasinoMenuItem[]>(() => {
-    const items = data.value?.data?.publishers
-
-    if (Array.isArray(items)) {
-      return items.map(item => ({
-        name: item.name,
-        slug: item.slug,
-      }))
-    }
-
-    return publisherNames.map(name => ({
-      name,
-      slug: toSlug(name),
-    }))
-  })
-
-  const gameSections = computed<CasinoGameSection[]>(() => {
-    const apiCategories = data.value?.data?.categories
-
-    if (Array.isArray(apiCategories)) {
-      const categoriesWithGames = apiCategories.filter(category => (category.games ?? []).length > 0)
-
-      if (categoriesWithGames.length > 0) {
-        return categoriesWithGames.map(category => ({
-          title: category.name,
-          categorySlug: category.slug,
-          items: (category.games ?? []).map(game => ({
-            id: game.id,
-            name: game.name,
-            slug: game.slug,
-            image_url: game.image_url,
-            images: game.images,
-            publisher: game.publisher ?? null,
-          })),
-        }))
-      }
-
-      return []
-    }
-
-    return [
-      {
-        title: 'Popular Games',
-        categorySlug: categories.value[0]?.slug ?? 'slots',
-        items: popularGames.map(game => ({
-          id: game.id,
-          name: game.name,
-          publisher: { name: game.provider },
-          badge: game.badge,
-          slug: toSlug(game.name),
-        })),
-      },
-      {
-        title: 'New Releases',
-        categorySlug: categories.value[1]?.slug ?? 'new-releases',
-        items: newReleases.map(game => ({
-          id: game.id,
-          name: game.name,
-          publisher: { name: game.provider },
-          badge: game.badge,
-          slug: toSlug(game.name),
-        })),
-      },
-      {
-        title: 'Live Picks',
-        categorySlug: categories.value[2]?.slug ?? 'live-casino',
-        items: stakeStylePicks.map(game => ({
-          id: game.id,
-          name: game.name,
-          publisher: { name: game.provider },
-          badge: game.badge,
-          slug: toSlug(game.name),
-        })),
-      },
-    ]
-  })
+  const categories = computed<CasinoMenuItem[]>(() =>
+    (data.value?.data?.categories ?? []).map(({ name, slug }) => ({ name, slug })),
+  )
+  const publishers = computed<CasinoMenuItem[]>(() =>
+    (data.value?.data?.publishers ?? []).map(({ name, slug }) => ({ name, slug })),
+  )
+  const gameSections = computed<CasinoGameSection[]>(() =>
+    (data.value?.data?.categories ?? [])
+      .filter(category => category.games?.length)
+      .map(category => ({
+        title: category.name,
+        categorySlug: category.slug,
+        items: category.games ?? [],
+      })),
+  )
 
   return {
     casinoName,

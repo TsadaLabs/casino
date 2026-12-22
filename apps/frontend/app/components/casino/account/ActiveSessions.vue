@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { ref, onMounted } from 'vue'
+
 type Session = {
   id: string
   device_name: string
@@ -9,7 +14,6 @@ type Session = {
 }
 
 const { token } = usePlayerAuth()
-const config = useRuntimeConfig()
 const sessions = ref<Session[]>([])
 const pending = ref(false)
 const error = ref('')
@@ -20,15 +24,15 @@ async function refresh(target?: string) {
   const current = token.value
   if (!current || pending.value) return
   const headers = { Authorization: `Bearer ${current}` }
-  const baseURL = config.public.apiBaseUrl
+  const baseURL = config.apiBaseUrl
   pending.value = true
   error.value = ''
   try {
     if (target) {
-      await $fetch(`${endpoint}/${target}`, { baseURL, headers, method: 'DELETE', retry: 0 })
+      await ofetch(`${endpoint}/${target}`, { baseURL, headers, method: 'DELETE', retry: 0 })
       if (current !== token.value) return
     }
-    const result = await $fetch<{ data: Session[] }>(endpoint, { baseURL, headers, retry: 0 })
+    const result = await ofetch<{ data: Session[] }>(endpoint, { baseURL, headers, retry: 0 })
     if (current === token.value) sessions.value = result.data
   } catch (e: any) {
     if (current !== token.value) return

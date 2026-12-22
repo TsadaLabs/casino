@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { usePlayerWallets } from '~/composables/usePlayerWallets'
+import { useCountryBlocking } from '~/composables/useCountryBlocking'
+import { useCasinoState } from '~/composables/useCasinoState'
+import { usePublicData } from '~/composables/usePublicData'
+import { ref, computed, watch, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 
+const router = useRouter()
 const props = withDefaults(defineProps<{
   intent?: 'login' | 'register'
 }>(), {
@@ -13,16 +20,12 @@ type AuthConfigResponse = {
   }
 }
 
-const config = useRuntimeConfig()
 const { startPasswordlessAuth, verifyPasswordlessAuth, resendPasswordlessAuth, startOAuth } = usePlayerAuth()
 const { hydrateWallets, fetchWallets } = usePlayerWallets()
 const { blockFromError } = useCountryBlocking()
-const { casinoName, squareLogoUrl } = await useCasinoState()
+const { casinoName, squareLogoUrl } = useCasinoState()
 
-const { data: authConfig, pending: isConfigLoading, error: configError } = await useFetch<AuthConfigResponse>('/api/public/auth/config', {
-  baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-  key: 'public-auth-config',
-})
+const { data: authConfig, pending: isConfigLoading, error: configError } = usePublicData<AuthConfigResponse>('/api/public/auth/config')
 
 const registrationFlow = computed(() => authConfig.value?.data.registration_flow ?? 'email')
 const identifier = ref('')
@@ -38,7 +41,7 @@ const termsError = ref('')
 const showRegisterSuggestion = ref(false)
 const successMessage = ref('')
 const resendAvailableInSeconds = ref(0)
-const countdownTimer = ref<ReturnType<typeof window.setInterval> | null>(null)
+const countdownTimer = ref<number | null>(null)
 
 const identifierLabel = computed(() => registrationFlow.value === 'phone' ? 'Phone number' : 'Email address')
 const identifierPlaceholder = computed(() => registrationFlow.value === 'phone' ? '0801 234 5678' : 'you@example.com')
@@ -57,7 +60,7 @@ const startCountdown = (seconds: number) => {
   stopCountdown()
   resendAvailableInSeconds.value = Math.max(0, seconds)
 
-  if (!import.meta.client || resendAvailableInSeconds.value <= 0) {
+  if (resendAvailableInSeconds.value <= 0) {
     return
   }
 
@@ -131,7 +134,7 @@ const verifyOtp = async () => {
       await fetchWallets()
     }
 
-    await navigateTo('/')
+    await router.replace('/')
   } catch (error: any) {
     if (!blockFromError(error)) {
       const identifierError = error?.data?.errors?.identifier?.[0]
@@ -243,9 +246,9 @@ onUnmounted(stopCountdown)
               >
               <span>
                 I confirm that I am 18+ and accept the
-                <NuxtLink to="/rules/terms-and-conditions" class="text-emerald-400 hover:text-emerald-300">Terms</NuxtLink>
+                <RouterLink to="/rules/terms-and-conditions" class="text-emerald-400 hover:text-emerald-300">Terms</RouterLink>
                 and
-                <NuxtLink to="/rules/privacy-policy" class="text-emerald-400 hover:text-emerald-300">Privacy Policy</NuxtLink>.
+                <RouterLink to="/rules/privacy-policy" class="text-emerald-400 hover:text-emerald-300">Privacy Policy</RouterLink>.
               </span>
             </label>
             <p v-if="termsError" class="mt-2 text-sm text-rose-400" role="alert">
@@ -302,11 +305,11 @@ onUnmounted(stopCountdown)
         <p class="mt-5 text-center text-sm text-slate-400">
           <template v-if="props.intent === 'register'">
             Already have an account?
-            <NuxtLink to="/login" class="font-medium text-emerald-400 hover:text-emerald-300">Login</NuxtLink>
+            <RouterLink to="/login" class="font-medium text-emerald-400 hover:text-emerald-300">Login</RouterLink>
           </template>
           <template v-else>
             New to TsadaBet?
-            <NuxtLink to="/register" class="font-medium text-emerald-400 hover:text-emerald-300">Register</NuxtLink>
+            <RouterLink to="/register" class="font-medium text-emerald-400 hover:text-emerald-300">Register</RouterLink>
           </template>
         </p>
       </template>
@@ -361,13 +364,13 @@ onUnmounted(stopCountdown)
       </p>
       <p v-if="errorMessage" class="mt-5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
         {{ errorMessage }}
-        <NuxtLink
+        <RouterLink
           v-if="showRegisterSuggestion"
           to="/register"
           class="ml-1 font-semibold text-emerald-300 hover:text-emerald-200"
         >
           Register
-        </NuxtLink>
+        </RouterLink>
       </p>
       <p v-if="successMessage" class="mt-5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
         {{ successMessage }}

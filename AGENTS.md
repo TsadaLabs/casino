@@ -8,7 +8,7 @@
 | [Financial services](apps/api-go/internal/commands) | Trace deposits, payouts and provider callbacks through [ledger.Post](apps/api-go/internal/ledger/service.go), the transaction and the worker. |
 | [Rules](apps/api-go/internal/rules) | Condition validation and event-driven execution. Check delivery history and deduplication. |
 | [Operator](apps/api-go/cmd/operator) | Signed releases, installation, backups, maintenance and the optional update agent. |
-| [Player app](apps/frontend) and [admin app](apps/admin) | Separate Nuxt 4 / Vue 3 applications with Node 22, Tailwind, Pusher clients. Use existing pages, components and composables. |
+| [Player app](apps/frontend) and [admin app](apps/admin) | Vue 3 and Tailwind with Node 22 for builds. The player uses Vite, Vue Router and static HTML served by nginx. Admin uses Nuxt 4. Use existing pages, components and composables. |
 | [Container builds](docker) and [proxy](infra/nginx) | nginx routes the API, player, admin and WebSocket hostnames. The local Reverb alias points to Go. Main and Slotegrator PostgreSQL connections are distinct. Redis is a separate service. |
 
 ## Local commands

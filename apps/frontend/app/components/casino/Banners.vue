@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useBootstrap } from '~/composables/useBootstrap'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import type { PublicBootstrapBanner } from '~/composables/useBootstrap'
 
 const AUTOPLAY_INTERVAL_MS = 5000
 
-const { homeCarouselBanners } = await useBootstrap()
+const { homeCarouselBanners } = useBootstrap()
 
 const current = ref(0)
-let autoplayTimer: ReturnType<typeof window.setInterval> | undefined
+let autoplayTimer: number | undefined
 
 const banners = computed(() => homeCarouselBanners.value)
 const hasBanners = computed(() => banners.value.length > 0)
@@ -102,9 +103,7 @@ onBeforeUnmount(() => {
 watch([banners, maxIndex], () => {
   current.value = Math.min(current.value, maxIndex.value)
 
-  if (import.meta.client) {
-    restartAutoplay()
-  }
+  restartAutoplay()
 })
 </script>
 
@@ -117,7 +116,7 @@ watch([banners, maxIndex], () => {
           :style="trackStyle"
         >
           <article
-            v-for="banner in banners"
+            v-for="(banner, index) in banners"
             :key="banner.id"
             class="shrink-0"
             :style="slideStyle"
@@ -127,6 +126,8 @@ watch([banners, maxIndex], () => {
                 <source v-if="banner.mobile_image_url" media="(max-width: 639px)" :srcset="banner.mobile_image_url">
                 <img
                   :src="banner.image_url"
+                  :loading="index === 0 ? 'eager' : 'lazy'"
+                  :fetchpriority="index === 0 ? 'high' : 'low'"
                   :alt="banner.title"
                   class="h-full w-full object-cover object-[65%_center]"
                 >
@@ -150,13 +151,13 @@ watch([banners, maxIndex], () => {
                     {{ banner.cta_label }}
                   </a>
 
-                  <NuxtLink
+                  <RouterLink
                     v-else-if="banner.cta_label && bannerHref(banner)"
                     :to="bannerHref(banner) ?? '/'"
                     class="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-400 px-5 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 sm:mt-5 sm:min-h-12 sm:px-6 sm:text-base"
                   >
                     {{ banner.cta_label }}
-                  </NuxtLink>
+                  </RouterLink>
 
                   <span
                     v-else-if="banner.cta_label"

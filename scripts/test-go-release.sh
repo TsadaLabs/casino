@@ -35,6 +35,11 @@ trap 'compose down --timeout 3 >/dev/null 2>&1 || true' EXIT
 compose build casino-api casino-player casino-admin release-browser
 compose up -d --wait --no-deps release-postgres release-redis
 compose up -d --wait --wait-timeout 90 --no-build --pull never casino-player casino-admin
+# Use the same readiness probe as the host operator. The player has no Node runtime.
+compose exec -T casino-player wget -q -T 5 -O /dev/null http://127.0.0.1:3000/
+compose exec -T casino-admin wget -q -T 5 -O /dev/null http://127.0.0.1:3001/
+compose exec -T casino-player sh -ec 'if command -v node >/dev/null; then exit 1; fi'
+compose exec -T casino-player wget -q -O - --header 'Host: tsadabet.com' http://127.0.0.1:3000/ | grep -q 'Open-source casino platform demo'
 sql() { compose exec -T release-postgres psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d casino_main_test -c "$1"; }
 test "$(sql 'SELECT mode FROM casino_availability')" = open
 sql "UPDATE countries SET is_restricted=true WHERE code='CY';

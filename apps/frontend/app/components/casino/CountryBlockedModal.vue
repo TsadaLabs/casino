@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { useCountryBlocking } from '~/composables/useCountryBlocking'
+import { ref, computed, onBeforeUnmount, nextTick } from 'vue'
+
 type SupportedCountry = {
   id: number
   code: string
@@ -10,7 +15,6 @@ type SupportedCountriesResponse = {
 }
 
 const { details } = useCountryBlocking()
-const config = useRuntimeConfig()
 const countriesDialog = ref<HTMLElement | null>(null)
 const countriesTrigger = ref<HTMLButtonElement | null>(null)
 const isCountriesOpen = ref(false)
@@ -82,8 +86,8 @@ const loadSupportedCountries = async (force = false) => {
   countriesError.value = ''
 
   try {
-    const response = await $fetch<SupportedCountriesResponse>('/api/public/countries/supported', {
-      baseURL: config.public.apiBaseUrl,
+    const response = await ofetch<SupportedCountriesResponse>('/api/public/countries/supported', {
+      baseURL: config.apiBaseUrl,
     })
 
     supportedCountries.value = Array.isArray(response?.data) ? response.data : []

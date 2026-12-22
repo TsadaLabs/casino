@@ -30,6 +30,7 @@ func (api catalog) countries(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api catalog) countryAccess(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	data, err := access.CountryDecision(api.db, r, "country_access_blocked_")
 	if err != nil {
 		failure(w, err)

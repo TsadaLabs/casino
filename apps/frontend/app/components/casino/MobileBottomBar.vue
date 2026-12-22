@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
+
 const route = useRoute()
 
 const navItems = [
@@ -22,7 +24,7 @@ const navItems = [
   >
     <ul class="mx-auto grid max-w-md grid-cols-2 gap-2">
       <li v-for="item in navItems" :key="item.to">
-        <NuxtLink
+        <RouterLink
           :to="item.to"
           class="flex flex-col items-center justify-center gap-1 rounded-lg px-3 py-2 text-xs font-medium transition"
           :class="item.isActive(route.path)
@@ -55,7 +57,7 @@ const navItems = [
           </svg>
 
           <span>{{ item.label }}</span>
-        </NuxtLink>
+        </RouterLink>
       </li>
     </ul>
   </nav>

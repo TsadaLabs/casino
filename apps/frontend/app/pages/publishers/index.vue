@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePublicData } from '~/composables/usePublicData'
+import { ref, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
 
 type PublisherItem = {
   id: number
@@ -15,25 +18,23 @@ type PublisherApiResponse = {
   }
 }
 
-const config = useRuntimeConfig()
-
-const { data, pending, error } = await useFetch<PublisherApiResponse>('/api/public/publishers', {
-  baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-  key: 'publishers-page',
-  query: {
-    per_page: 12,
-  },
+const { data, pending, error } = usePublicData<PublisherApiResponse>('/api/public/publishers', {
+  per_page: 12,
 })
 
 const publishers = ref<PublisherItem[]>(data.value?.data ?? [])
 const nextCursor = ref<string | null>(data.value?.meta?.next_cursor ?? null)
+watch(data, (page) => {
+  publishers.value = page?.data ?? []
+  nextCursor.value = page?.meta?.next_cursor ?? null
+})
 const loadingMore = ref(false)
 const loadMoreError = ref<string | null>(null)
 
 let isScrollTickScheduled = false
 
 const tryLoadMoreIfNeeded = () => {
-  if (import.meta.server || !nextCursor.value || loadingMore.value) {
+  if (!nextCursor.value || loadingMore.value) {
     return
   }
 
@@ -54,8 +55,8 @@ const loadMore = async () => {
   loadingMore.value = true
 
   try {
-    const response = await $fetch<PublisherApiResponse>('/api/public/publishers', {
-      baseURL: config.public.apiBaseUrl,
+    const response = await ofetch<PublisherApiResponse>('/api/public/publishers', {
+      baseURL: config.apiBaseUrl,
       query: {
         per_page: 12,
         cursor: nextCursor.value,
@@ -110,7 +111,7 @@ onBeforeUnmount(() => {
   <main class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
     <div class="mb-4 flex items-center justify-between">
       <h1 class="text-xl font-bold sm:text-2xl">Publishers</h1>
-      <NuxtLink to="/" class="text-sm text-emerald-400 hover:text-emerald-300">Back to home</NuxtLink>
+      <RouterLink to="/" class="text-sm text-emerald-400 hover:text-emerald-300">Back to home</RouterLink>
     </div>
 
     <div v-if="error" class="rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200">
@@ -122,7 +123,7 @@ onBeforeUnmount(() => {
     <div v-else-if="publishers.length === 0" class="text-sm text-slate-400">No publishers available</div>
 
     <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      <NuxtLink
+      <RouterLink
         v-for="publisher in publishers"
         :key="publisher.id"
         :to="`/publishers/${publisher.slug}`"
@@ -131,7 +132,7 @@ onBeforeUnmount(() => {
         <div class="mb-3 h-24 rounded-lg bg-gradient-to-br from-slate-700 to-slate-800" />
         <h2 class="truncate text-sm font-semibold">{{ publisher.name }}</h2>
         <p class="mt-1 truncate text-xs text-slate-400">{{ publisher.slug }}</p>
-      </NuxtLink>
+      </RouterLink>
     </div>
 
     <div v-if="loadingMore" class="mt-5 text-center text-sm text-slate-400">

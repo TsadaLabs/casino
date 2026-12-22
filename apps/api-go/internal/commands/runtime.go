@@ -49,6 +49,7 @@ func Register(mux *routeMux, main, slots *pgxpool.Pool, options Options) {
 	mux.HandleFunc("POST /api/admin/providers/cpay/currencies/refresh", s.refreshCpay)
 	mux.HandleFunc("POST /api/admin/settings/exchange-rates/sync", s.syncRates)
 	mux.HandleFunc("POST /api/public/sessions", s.launch)
+	mux.HandleFunc("POST /api/public/visit", s.visit)
 	mux.HandleFunc("POST /api/player/sessions", s.launch)
 	mux.HandleFunc("POST /api/hooks/cpay", s.cpayHook)
 	mux.HandleFunc("POST /api/player/withdrawal-requests", s.payment(false, paymentCommand(true)))

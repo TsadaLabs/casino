@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import CasinoCategoryRow from '~/components/casino/CategoryRow.vue'
+import CasinoCategoryMenu from '~/components/casino/CategoryMenu.vue'
+import CasinoPublishersMenu from '~/components/casino/PublishersMenu.vue'
 import type { GameImage } from '~/utils/gameImage'
 
 type LobbyMenuItem = {

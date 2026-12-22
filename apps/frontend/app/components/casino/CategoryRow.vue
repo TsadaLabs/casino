@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GameCard from '~/components/game/GameCard.vue'
 import type { GameImage } from '~/utils/gameImage'
 
 type LobbyGameItem = {
@@ -23,15 +24,15 @@ const props = defineProps<{
 </script>
 
 <template>
-  <section class="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+  <section class="game-row mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
     <div class="mb-3 flex items-center justify-between">
       <h3 class="text-base font-semibold sm:text-lg">{{ props.title }}</h3>
-      <NuxtLink
+      <RouterLink
         :to="`/categories/${props.categorySlug}`"
         class="text-xs uppercase tracking-wider text-emerald-400"
       >
         See all
-      </NuxtLink>
+      </RouterLink>
     </div>
 
     <div class="category-row-scroll no-scrollbar flex gap-4 overflow-x-auto pb-2">
@@ -46,6 +47,11 @@ const props = defineProps<{
 </template>
 
 <style scoped>
+.game-row {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 320px;
+}
+
 .category-row-scroll {
   scrollbar-width: none;
 }

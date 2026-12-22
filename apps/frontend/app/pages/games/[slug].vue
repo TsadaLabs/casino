@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { useCountryBlocking } from '~/composables/useCountryBlocking'
+import { usePublicData } from '~/composables/usePublicData'
+import { useSeoMeta } from '~/composables/useSeoMeta'
+import { gameImageSrcset, resolveGameImageUrl } from '~/utils/gameImage'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import type { GameImage } from '~/utils/gameImage'
 
 type GameItem = {
@@ -34,7 +43,6 @@ type GameShowResponse = {
 }
 
 const route = useRoute()
-const config = useRuntimeConfig()
 const { isAuthenticated, authHeader } = usePlayerAuth()
 const { blockFromError } = useCountryBlocking()
 const selectedCurrencyId = ref<number | null>(null)
@@ -50,14 +58,7 @@ onMounted(() => {
 
 const slug = computed(() => String(route.params.slug ?? ''))
 
-const { data: gameData, pending, error } = await useFetch<GameShowResponse>(
-  () => `/api/public/games/${slug.value}`,
-  {
-    baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-    key: () => `game-show-${slug.value}`,
-    watch: [slug],
-  },
-)
+const { data: gameData, pending, error } = usePublicData<GameShowResponse>(() => `/api/public/games/${encodeURIComponent(slug.value)}`)
 
 const gameSeoType = computed(() => {
   const categoryNames = gameData.value?.data?.categories?.map(category => category.name.toLowerCase()) ?? []
@@ -160,18 +161,18 @@ const startSession = async (sessionType: 'real' | 'demo') => {
     const isGuestDemo = sessionType === 'demo' && !isAuthenticated.value
 
     const response = isGuestDemo
-      ? await $fetch<{ data: { redirect_url: string } }>('/api/public/sessions', {
+      ? await ofetch<{ data: { redirect_url: string } }>('/api/public/sessions', {
         method: 'POST',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         body: {
           game_id: gameData.value.data.id,
           currency_id: selectedCurrencyId.value,
           session_type: sessionType,
         },
       })
-      : await $fetch<{ data: { redirect_url: string } }>('/api/player/sessions', {
+      : await ofetch<{ data: { redirect_url: string } }>('/api/player/sessions', {
         method: 'POST',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         headers: authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined,
         body: {
           game_id: gameData.value.data.id,
@@ -257,7 +258,7 @@ watch(slug, () => {
               :src="gameImageUrl"
               :srcset="gameImageResponsiveSrcset"
               sizes="(max-width: 1023px) 100vw, 50vw"
-              :alt="gameData.data.name"
+              :alt="gameData?.data.name"
               class="h-full w-full object-cover"
               loading="lazy"
               decoding="async"
@@ -305,13 +306,13 @@ watch(slug, () => {
         >
           {{ isCreatingSession ? 'Starting...' : 'Play' }}
         </button>
-        <NuxtLink
+        <RouterLink
           v-else
           to="/register"
           class="w-full rounded-lg bg-emerald-500 px-5 py-3 text-center text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
         >
           Register
-        </NuxtLink>
+        </RouterLink>
         <button
           type="button"
           :disabled="!canDemo || isCreatingSession"

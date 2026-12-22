@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import ActiveSessions from '~/components/casino/account/ActiveSessions.vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AccountEmailVerificationCard from '~/components/casino/account/AccountEmailVerificationCard.vue'
 import AccountRankProgressCard from '~/components/casino/account/AccountRankProgressCard.vue'
 
@@ -32,7 +35,6 @@ const {
   requestAccountEmailVerificationOtp,
   verifyAccountEmailOtp,
 } = usePlayerAuth()
-const config = useRuntimeConfig()
 
 const isRequestingEmailOtp = ref(false)
 const isVerifyingEmailOtp = ref(false)
@@ -41,7 +43,7 @@ const emailVerificationFormOpen = ref(false)
 const emailVerificationError = ref('')
 const emailVerificationMessage = ref('')
 const resendAvailableInSeconds = ref(0)
-const countdownTimer = ref<ReturnType<typeof window.setInterval> | null>(null)
+const countdownTimer = ref<number | null>(null)
 const rankProgress = ref<PlayerRankProgress | null>(null)
 
 const isEmailVerified = computed(() => Boolean(player.value?.email_verified_at))
@@ -78,7 +80,7 @@ const startCountdown = (seconds: number) => {
   stopCountdown()
   resendAvailableInSeconds.value = Math.max(0, seconds)
 
-  if (resendAvailableInSeconds.value <= 0 || !import.meta.client) {
+  if (resendAvailableInSeconds.value <= 0) {
     return
   }
 
@@ -95,8 +97,8 @@ const fetchRankProgress = async () => {
   try {
     const headers = authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined
 
-    const response = await $fetch<PlayerRankResponse>('/api/player/ranks/me', {
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+    const response = await ofetch<PlayerRankResponse>('/api/player/ranks/me', {
+      baseURL: config.apiBaseUrl,
       headers,
     })
 

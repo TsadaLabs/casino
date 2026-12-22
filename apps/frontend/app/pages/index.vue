@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { demoUrl, isTsadaDemo } from '#shared/tsadaDemo'
+import { home, useCasinoState } from '~/composables/useCasinoState'
+import { ref, computed, defineAsyncComponent, inject } from 'vue'
+import CasinoBanners from '~/components/casino/Banners.vue'
+import CasinoSearchBar from '~/components/casino/SearchBar.vue'
+import CasinoLobby from '~/components/casino/Lobby.vue'
 
-const showDemo = isTsadaDemo(useRequestURL().hostname)
-if (showDemo) {
-  const title = 'Online Casino Software Demo | TsadaBet by TsadaLabs'
-  const description = 'Explore the TsadaBet player lobby, see how TsadaLabs Casino works and review the source code and setup guide for this self-hosted iGaming platform.'
-  useHead({ link: [{ rel: 'canonical', href: demoUrl }] })
-  useSeoMeta({
-    title, description, ogTitle: title, ogDescription: description,
-    ogUrl: demoUrl, ogType: 'website', ogSiteName: 'TsadaBet',
-  })
-}
-
-const { categories, publishers, gameSections, lobbySettings } = await useCasinoState()
+const CasinoSearchResults = defineAsyncComponent(() => import('~/components/casino/SearchResults.vue'))
+const showDemo = inject('showDemo', false)
+const { pending, error } = home
+const { categories, publishers, gameSections, lobbySettings } = useCasinoState()
 
 const searchQuery = ref('')
 
@@ -44,6 +39,8 @@ const hasSearch = computed(() => searchQuery.value.trim().length > 0)
       v-if="hasSearch"
       :query="searchQuery"
     />
+    <p v-else-if="error" role="alert" class="mx-auto max-w-7xl px-4 py-6">Could not load games. Please reload the page.</p>
+    <p v-else-if="pending" role="status" class="mx-auto max-w-7xl px-4 py-6 text-slate-400">Loading games…</p>
     <CasinoLobby
       v-else-if="!showDemo || categories.length || publishers.length || gameSections.length"
       :categories="categories"
@@ -53,12 +50,12 @@ const hasSearch = computed(() => searchQuery.value.trim().length > 0)
     />
     <section v-if="showDemo" class="mx-auto max-w-7xl px-4 pt-8 text-sm leading-6 text-slate-300 sm:px-6 lg:px-8">
       <h2 class="text-lg font-semibold text-slate-100">How the demo works</h2>
-      <p v-if="!gameSections.length" class="mt-2">There are currently no games on display in this lobby.</p>
+      <p v-if="!pending && !error && !gameSections.length" class="mt-2">There are currently no games on display in this lobby.</p>
       <p class="mt-2 max-w-3xl">
         TsadaBet runs on <a class="text-emerald-300 hover:underline" href="https://tsadalabs.com/">TsadaLabs</a>
         Casino. Operators choose which games, providers and promotions appear here.
         The <a class="text-emerald-300 hover:underline" href="https://tsadalabs.com/docs/casino">setup guide</a>
-        explains how to run your own copy and connect the Nuxt lobby to the Go API.
+        explains how to run your own copy and connect the Vue lobby to the Go API.
       </p>
     </section>
   </main>

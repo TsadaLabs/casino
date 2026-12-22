@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"open-casino/api-go/internal/access"
 	"open-casino/api-go/internal/routeaudit"
 	"strconv"
 	"strings"
@@ -67,6 +68,18 @@ func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 		}
 		in.user = &actor.ID
 		in.email = actor.Email
+	} else {
+		// The static lobby cannot enforce access to anonymous demo launches.
+		geo, err := access.CountryDecision(s.main, r, "country_blocked_")
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if geo["is_allowed"] == false {
+			delete(geo, "is_allowed")
+			send(w, 451, geo)
+			return
+		}
 	}
 	raw, err := readJSON(w, r)
 	if err != nil || json.Unmarshal(raw, &in) != nil {

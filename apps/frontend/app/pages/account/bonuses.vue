@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { ref, onMounted } from 'vue'
 
 type PlayerBonus = {
   id: number
@@ -44,7 +48,6 @@ type PlayerBonusActionResponse = {
   data: PlayerBonus
 }
 
-const config = useRuntimeConfig()
 const { authHeader } = usePlayerAuth()
 
 const bonuses = ref<PlayerBonus[]>([])
@@ -84,9 +87,9 @@ const fetchBonuses = async () => {
   loadError.value = null
 
   try {
-    const response = await $fetch<PlayerBonusesResponse>('/api/player/bonuses', {
+    const response = await ofetch<PlayerBonusesResponse>('/api/player/bonuses', {
       method: 'GET',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value.Authorization
         ? { Authorization: authHeader.value.Authorization }
         : undefined,
@@ -126,9 +129,9 @@ const cancelBonus = async (bonus: PlayerBonus) => {
   actionError.value = null
 
   try {
-    const response = await $fetch<PlayerBonusActionResponse>(`/api/player/bonuses/${bonus.id}/cancel`, {
+    const response = await ofetch<PlayerBonusActionResponse>(`/api/player/bonuses/${bonus.id}/cancel`, {
       method: 'POST',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value.Authorization
         ? { Authorization: authHeader.value.Authorization }
         : undefined,

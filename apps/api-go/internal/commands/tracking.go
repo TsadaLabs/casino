@@ -55,6 +55,11 @@ func (s apiService) tracking(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.recordTracking(w, r, in, incident)
+}
+
+func (s apiService) recordTracking(w http.ResponseWriter, r *http.Request, in fields, incident string) {
+	ctx := r.Context()
 	data, err := json.Marshal(in)
 	if err != nil {
 		fail(w, err)

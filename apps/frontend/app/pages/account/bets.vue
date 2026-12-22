@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { ref, onMounted } from 'vue'
 
-const config = useRuntimeConfig()
 const { authHeader } = usePlayerAuth()
 
 type PlayerBet = {
@@ -52,9 +55,9 @@ const fetchBets = async () => {
   loadError.value = null
 
   try {
-    const response = await $fetch<PlayerBetsResponse>('/api/player/bets', {
+    const response = await ofetch<PlayerBetsResponse>('/api/player/bets', {
       method: 'GET',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value.Authorization
         ? { Authorization: authHeader.value.Authorization }
         : undefined,

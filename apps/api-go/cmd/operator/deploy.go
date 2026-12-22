@@ -48,7 +48,7 @@ const overlay = `services:
 `
 
 // Hosts with a separately managed database network can retain their
-// existing Compose project, ingress ports and trusted SSR source address.
+// existing Compose project, ingress ports and player service address.
 var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 func (o *operator) hostConfig() (string, string, error) {
@@ -292,7 +292,7 @@ func (o *operator) start(m manifest) error {
 			port = "3001"
 		}
 		for i := 0; ; i++ {
-			if err := o.run(m, "exec", "-T", name, "node", "-e", "fetch('http://127.0.0.1:"+port+"/').then(r=>process.exit(r.ok?0:1))"); err == nil {
+			if err := o.run(m, "exec", "-T", name, "wget", "-q", "-T", "5", "-O", "/dev/null", "http://127.0.0.1:"+port+"/"); err == nil {
 				break
 			} else if i == 19 {
 				return err

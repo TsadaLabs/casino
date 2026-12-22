@@ -143,9 +143,7 @@ services:
       timeout: 10s
       start_period: 120s
       retries: 12
-    environment:
-      <<: *client
-      NITRO_PORT: 3000
+    environment: *client
     networks: [go_local]
 
   admin:

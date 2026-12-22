@@ -25,17 +25,86 @@ try {
 
   const pageResponse = await fetch(frontend)
   assert.equal(pageResponse.status, 200)
-  assert.ok((await pageResponse.text()).includes('Catalog routing fixture'), 'Missing catalog in SSR HTML')
-  const blocked = await fetch(frontend, { headers: { 'CF-IPCountry': 'CY' } })
-  assert.ok((await blocked.text()).includes('Service unavailable in Cyprus'), 'SSR lost country restriction')
-
+  const html = await pageResponse.text()
+  assert.match(html, /Search games/)
+  assert.doesNotMatch(html, /Catalog routing fixture|__NUXT__|Online Casino Software Demo|TRACKING_INTERNAL_TOKEN/)
+  assert.equal(pageResponse.headers.get('cache-control'), 'no-cache')
+  const script = html.match(/src="(\/assets\/[^"]+\.js)"/)[1]
+  const asset = await fetch(frontend + script, { headers: { 'Accept-Encoding': 'gzip' } })
+  assert.match(asset.headers.get('cache-control'), /immutable/)
+  assert.equal(asset.headers.get('content-encoding'), 'gzip')
+  for (const path of ['/assets/missing.js', '/demo.html', '/sitemap.xml', '/.vite/manifest.json', '/api/player/me']) {
+    assert.equal((await fetch(frontend + path)).status, 404)
+  }
+  for (const [path, heading] of [['categories', 'Categories'], ['publishers', 'Publishers'], ['promotions', 'Promotions']]) {
+    const output = await fetch(frontend + '/' + path)
+    assert.equal(output.status, 200)
+    assert.ok((await output.text()).includes('>' + heading + '</h1>'))
+  }
   browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--disable-dev-shm-usage'] })
-  const page = await browser.newPage()
+  const unavailable = await browser.newPage()
+  await unavailable.route('**/*', route => {
+    const url = new URL(route.request().url())
+    return url.origin === frontend ? route.continue() : route.abort()
+  })
+  await unavailable.goto(frontend)
+  await unavailable.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 8000 })
+  assert.equal(await unavailable.locator('#home-search').count(), 0)
+  await unavailable.close()
+
+  const restricted = await browser.newPage()
+  const blockedPaths = []
+  await restricted.route('**/*', route => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (url.origin === api) {
+      blockedPaths.push(url.pathname)
+      return route.continue({ headers: { ...req.headers(), 'CF-IPCountry': 'CY' } })
+    }
+    return url.origin === frontend ? route.continue() : route.abort()
+  })
+  await restricted.goto(frontend)
+  await restricted.getByText('Service unavailable in Cyprus').waitFor({ timeout: 8000 })
+  assert.ok(blockedPaths.every(path => path === '/api/public/country-access'))
+  assert.equal(await restricted.locator('#home-search').count(), 0)
+  await restricted.close()
+
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.name))
+  const loaded = []
+  page.on('request', req => loaded.push(new URL(req.url()).pathname))
   await page.route('**/*', route => {
     const origin = new URL(route.request().url()).origin
     return [frontend, api].includes(origin) ? route.continue() : route.abort()
   })
   await page.goto(frontend, { waitUntil: 'domcontentloaded' })
+  const game = page.getByRole('link', { name: 'Play Catalog routing fixture' }).first()
+  await game.waitFor({ timeout: 8000 })
+  const timing = await page.evaluate(() => {
+    const navigation = performance.getEntriesByType('navigation')[0]
+    return { firstByteMs: Math.round(navigation.responseStart), gameVisibleByMs: Math.round(performance.now()) }
+  })
+  console.log('Local Chromium fixture', timing)
+  assert.equal(loaded.filter(p => p === '/api/public/home').length, 1)
+  assert.equal(loaded.filter(p => p === '/api/public/bootstrap').length, 1)
+  assert.ok(!loaded.some(p => /WalletModal|usePlayerRealtime|PlayerBalance/.test(p)))
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.locator('#home-search').fill('routing')
+  await page.getByText('Search Results', { exact: true }).waitFor({ timeout: 8000 })
+  await game.click({ timeout: 8000 })
+  await page.waitForURL('**/games/routing-fixture')
+  await page.reload()
+  await page.getByText('Catalog routing fixture', { exact: true }).first().waitFor({ timeout: 8000 })
+  for (const [path, text] of [['/categories', 'Synthetic catalog'], ['/publishers', 'Synthetic'], ['/categories/synthetic', 'Synthetic catalog'], ['/publishers/studio', 'Synthetic']]) {
+    await page.goto(frontend + path)
+    await page.getByRole('main').getByText(text, { exact: true }).first().waitFor({ timeout: 8000 })
+  }
+  await page.goto(frontend + '/account/bets')
+  await page.waitForURL('**/login?**', { timeout: 8000 })
+  assert.equal(new URL(page.url()).searchParams.get('redirect'), '/account/bets')
+  await page.locator('#auth-identifier').waitFor({ timeout: 8000 })
+  assert.deepEqual(errors, [])
   const result = await page.evaluate(async base => {
     const response = await fetch(base + '/api/public/games?search=routing', {
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -188,10 +257,13 @@ try {
     await player.goto(frontend)
     await player.evaluate(token => localStorage.setItem('tsada.token', token), process.env.TEST_PLAYER_TOKEN)
     await player.goto(frontend + '/account', { waitUntil: 'networkidle' })
+    await player.getByRole('button', { name: 'Wallet', exact: true }).click({ timeout: 8000 })
+    await player.getByText('Choose payment method').waitFor({ timeout: 8000 })
+    await player.getByRole('button', { name: 'Close Wallet' }).last().click()
     await checkLogout(player, 'player', process.env.TEST_PLAYER_TOKEN)
     console.log('PASS player and admin session lists, remote revocation and server logout in Chromium')
   }
-  console.log('PASS Nuxt SSR, blocked country and Chromium cross-origin search with preflight')
+  console.log('PASS static pages, cache policy, country restriction, mobile search, deep links and preflight')
 } finally {
   await browser?.close()
 }

@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
 import { computed } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import AccountProfileSummaryCard from '~/components/casino/account/AccountProfileSummaryCard.vue'
 import AccountSectionNav from '~/components/casino/account/AccountSectionNav.vue'
 
+const router = useRouter()
 const route = useRoute()
 const { player, logout } = usePlayerAuth()
 
@@ -34,7 +37,7 @@ const rankName = computed(() => currentRank.value?.name ?? 'Bronze')
 
 const handleLogout = async () => {
   const pending = logout()
-  await navigateTo('/')
+  await router.replace('/')
   await pending
 }
 </script>

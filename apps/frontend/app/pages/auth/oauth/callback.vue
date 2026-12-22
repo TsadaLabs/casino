@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { usePlayerWallets } from '~/composables/usePlayerWallets'
+import { useCountryBlocking } from '~/composables/useCountryBlocking'
+import { ref, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 
+const router = useRouter()
 const route = useRoute()
 const { exchangeOAuthCode } = usePlayerAuth()
 const { hydrateWallets, fetchWallets } = usePlayerWallets()
@@ -40,7 +45,7 @@ onMounted(async () => {
       await fetchWallets()
     }
 
-    await navigateTo('/')
+    await router.replace('/')
   } catch (caught: any) {
     if (blockFromError(caught)) {
       return
@@ -70,12 +75,12 @@ onMounted(async () => {
           {{ errorMessage }}
         </p>
 
-        <NuxtLink
+        <RouterLink
           :to="backPath"
           class="inline-flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 transition hover:bg-emerald-400"
         >
           {{ backLabel }}
-        </NuxtLink>
+        </RouterLink>
       </div>
     </div>
   </main>

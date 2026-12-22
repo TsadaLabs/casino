@@ -1,4 +1,7 @@
-import { computed } from 'vue'
+import { config } from '../config.ts'
+import { useCountryBlocking } from './useCountryBlocking.ts'
+import { ref, computed } from 'vue'
+import { ofetch } from 'ofetch'
 
 type PlayerWallet = {
   id: number
@@ -88,12 +91,11 @@ type OAuthProvider = 'google' | 'facebook'
 const PLAYER_STORAGE_KEY = 'tsada.player'
 const TOKEN_STORAGE_KEY = 'tsada.token'
 
-export const usePlayerAuth = () => {
-  const config = useRuntimeConfig()
+export const createPlayerAuth = ($fetch = ofetch) => {
   const { blockFromError } = useCountryBlocking()
 
-  const player = useState<Player | null>('auth-player', () => null)
-  const token = useState<string | null>('auth-token', () => null)
+  const player = ref<Player | null>(null)
+  const token = ref<string | null>(null)
 
   const setAuth = (payload: AuthResponse['data']) => {
     logoutWarning.value = false
@@ -112,7 +114,7 @@ export const usePlayerAuth = () => {
     }
   }
 
-  const logoutWarning = useState('logout-warning', () => false)
+  const logoutWarning = ref(false)
   const logout = async () => {
     const current = token.value
     if (!current) return
@@ -120,7 +122,7 @@ export const usePlayerAuth = () => {
     logoutWarning.value = false
     try {
       await $fetch('/api/player/logout', {
-        baseURL: config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         method: 'POST',
         headers: { Authorization: `Bearer ${current}` },
         timeout: 5000,
@@ -140,7 +142,7 @@ export const usePlayerAuth = () => {
 
     try {
       const response = await $fetch<PlayerMeResponse>('/api/player/me', {
-        baseURL: config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         headers: { Accept: 'application/json', Authorization: `Bearer ${sessionToken}` },
         timeout: 5000,
         retry: 0,
@@ -176,7 +178,7 @@ export const usePlayerAuth = () => {
     try {
       return await $fetch<PasswordlessChallengeResponse>('/api/player/auth/start', {
         method: 'POST',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         body: payload,
       })
     } catch (error: any) {
@@ -189,7 +191,7 @@ export const usePlayerAuth = () => {
     try {
       const response = await $fetch<AuthResponse>('/api/player/auth/verify', {
         method: 'POST',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         body: payload,
       })
 
@@ -206,7 +208,7 @@ export const usePlayerAuth = () => {
     try {
       return await $fetch<PasswordlessChallengeResponse>('/api/player/auth/resend', {
         method: 'POST',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         body: { challenge_id: challengeId },
       })
     } catch (error: any) {
@@ -220,11 +222,7 @@ export const usePlayerAuth = () => {
     intent: 'login' | 'register',
     termsAccepted = false,
   ) => {
-    if (!import.meta.client) {
-      return
-    }
-
-    const apiBaseUrl = String(config.public.apiBaseUrl || '').replace(/\/$/, '')
+    const apiBaseUrl = String(config.apiBaseUrl || '').replace(/\/$/, '')
     const query = new URLSearchParams({ intent })
 
     if (intent === 'register') {
@@ -240,7 +238,7 @@ export const usePlayerAuth = () => {
     try {
       response = await $fetch<AuthResponse>('/api/player/oauth/exchange', {
         method: 'POST',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         body: {
           code,
           device_name: 'frontend-web',
@@ -259,7 +257,7 @@ export const usePlayerAuth = () => {
   const requestAccountEmailVerificationOtp = async () => {
     return await $fetch<ResendEmailOtpResponse>('/api/player/email-verification/request', {
       method: 'POST',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value,
     })
   }
@@ -267,7 +265,7 @@ export const usePlayerAuth = () => {
   const verifyAccountEmailOtp = async (code: string) => {
     const response = await $fetch<AccountEmailOtpVerifyResponse>('/api/player/email-verification/verify', {
       method: 'POST',
-      baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+      baseURL: config.apiBaseUrl,
       headers: authHeader.value,
       body: {
         code,
@@ -279,7 +277,7 @@ export const usePlayerAuth = () => {
     return response.data.user
   }
 
-  const authHeader = computed(() => {
+  const authHeader = computed((): Record<string, string> => {
     return token.value ? { Authorization: `Bearer ${token.value}` } : {}
   })
 
@@ -290,6 +288,7 @@ export const usePlayerAuth = () => {
     token,
     authHeader,
     isAuthenticated,
+    logoutWarning,
     restoreSession,
     refreshPlayer,
     startPasswordlessAuth,
@@ -303,3 +302,6 @@ export const usePlayerAuth = () => {
     clearLocalSession,
   }
 }
+
+const auth = createPlayerAuth()
+export const usePlayerAuth = () => auth

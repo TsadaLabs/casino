@@ -11,17 +11,17 @@ const props = defineProps<{
   <section class="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
     <div class="mb-3 flex items-center justify-between">
       <h3 class="text-base font-semibold sm:text-lg">Publishers</h3>
-      <NuxtLink to="/publishers" class="text-xs uppercase tracking-wider text-emerald-400">See all</NuxtLink>
+      <RouterLink to="/publishers" class="text-xs uppercase tracking-wider text-emerald-400">See all</RouterLink>
     </div>
     <div class="publishers-menu-scroll no-scrollbar flex gap-2 overflow-x-auto pb-1">
-      <NuxtLink
+      <RouterLink
         v-for="item in props.items"
         :key="item.slug"
         :to="`/publishers/${item.slug}`"
         class="whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200"
       >
         {{ item.name }}
-      </NuxtLink>
+      </RouterLink>
     </div>
   </section>
 </template>

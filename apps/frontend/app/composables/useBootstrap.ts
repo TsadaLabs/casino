@@ -1,3 +1,6 @@
+import { computed } from 'vue'
+import { sharedResource } from './usePublicData'
+
 type BootstrapApiResponse = {
   data?: {
     tracking?: {
@@ -59,13 +62,10 @@ export type PublicBootstrapBanner = {
   } | null
 }
 
-export const useBootstrap = async () => {
-  const config = useRuntimeConfig()
+export const bootstrap = sharedResource<BootstrapApiResponse>('/api/public/bootstrap')
 
-  const { data, error, status } = await useFetch<BootstrapApiResponse>('/api/public/bootstrap', {
-    baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-    key: 'public-bootstrap',
-  })
+export const useBootstrap = () => {
+  const { data, error, status } = bootstrap
 
   const googleTagId = computed(() => {
     const value = data.value?.data?.tracking?.google_tag_id

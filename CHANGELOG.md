@@ -4,6 +4,13 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-22
+
+### Static player frontend
+
+- nginx serves pre-rendered Vue pages and versioned assets. The Go API supplies live catalog data, country decisions and anonymous visit tracking. The admin remains on Nuxt.
+- Upgrade the host operator and its update agent before applying this release. Older operators invoke Node.js inside the player container during readiness checks. See the [upgrade instructions](https://github.com/TsadaLabs/casino/blob/v0.5.0/docs/go-runtime.md#static-player-upgrade). This release adds no database migrations.
+
 ## 0.4.1 - 2026-12-21
 
 ### GamingDBX import fix

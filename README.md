@@ -2,7 +2,7 @@
 
 **[Live demo](https://tsadabet.com/) · [Platform overview](https://tsadalabs.com/products/open-source-casino) · [Documentation](https://tsadalabs.com/docs/casino) · [Releases](https://github.com/TsadaLabs/casino/releases)**
 
-TsadaLabs Casino is open-source online casino software you can host on your own infrastructure. The Nuxt player lobby and operator dashboard use a PostgreSQL-backed API. Go serves the API, runs background work and delivers live updates. You can trace a withdrawal from the player’s request through the wallet ledger to the operator’s review.
+TsadaLabs Casino is open-source online casino software you can host on your own infrastructure. The [static Vue player lobby](apps/frontend/README.md) and Nuxt operator dashboard use a PostgreSQL-backed API. Go serves the API, runs background work and delivers live updates. You can trace a withdrawal from the player’s request through the wallet ledger to the operator’s review.
 
 [![TsadaBet desktop lobby with game search, categories and publishers](.github/images/player-lobby.png)](https://tsadabet.com/)
 
@@ -32,11 +32,11 @@ Live games, payments and message delivery depend on the operator's provider arra
 
 [Go](apps/api-go) runs five commands from one image. The API, WebSocket service, scheduler and worker share a pair of dedicated PostgreSQL databases and a private Redis instance. The migration command owns schema setup. Only the API can request an update through the optional host agent. Neither client has Docker access.
 
-For a signed installation use the [Go operator guide](docs/go-runtime.md). [Stable v0.4.1](https://github.com/TsadaLabs/casino/releases/tag/v0.4.1) supports fresh installations and updates from operator-managed v0.4.0, v0.3.x and v0.3.0 release candidates. See [provider credentials](docs/go-runtime.md#provider-credentials) before enabling dashboard key management. Upgrading from RC1 through RC4 ends existing sessions. Laravel installations require a separate fresh setup. There is no data import. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference).
+For a signed installation use the [Go operator guide](docs/go-runtime.md). [Stable v0.5.0](https://github.com/TsadaLabs/casino/releases/tag/v0.5.0) supports fresh installations and updates from operator-managed v0.4.x, v0.3.x and v0.3.0 release candidates. **Upgrade the [host operator and update agent](docs/go-runtime.md#static-player-upgrade) before applying v0.5.0.** See [provider credentials](docs/go-runtime.md#provider-credentials) before enabling dashboard key management. Upgrading from RC1 through RC4 ends existing sessions. Laravel installations require a separate fresh setup. There is no data import. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference).
 
 ## Run locally
 
-Docker Compose v2 starts Go, both Nuxt development servers, nginx, PostgreSQL and Redis. Add the following hosts entry for local browser access.
+Docker Compose v2 starts Go, the Vite player and Nuxt admin development servers, nginx, PostgreSQL and Redis. Add the following hosts entry for local browser access.
 
 ```text
 127.0.0.1 app.tsadacasino.local admin.tsadacasino.local api.tsadacasino.local reverb.tsadacasino.local
@@ -71,7 +71,7 @@ Use `make dev-down` to stop the stack. Preserve the PostgreSQL data and credenti
 ./scripts/test-go-release.sh
 ```
 
-The full backend suite creates isolated databases and Redis, runs [HTTP contracts](apps/api-go/acceptance/routes.txt), exercises settlement and retries, and restores both databases. The operator check verifies a published signature and renders Compose without starting the deployment. The release rehearsal boots both Nuxt clients and Go, then checks them in Chromium.
+The full backend suite creates isolated databases and Redis, runs [HTTP contracts](apps/api-go/acceptance/routes.txt), exercises settlement and retries, and restores both databases. The operator check verifies a published signature and renders Compose without starting the deployment. The release rehearsal boots the nginx player image, Nuxt admin and Go, then checks them in Chromium.
 
 - [Runtime and recovery](docs/go-runtime.md) and [migration journal](docs/go-migration-log.md)
 - [Rules](docs/rules-engine-foundation.md) and [bonus policies](docs/bonus-policy-modes.md)

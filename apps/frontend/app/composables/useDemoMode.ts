@@ -1,11 +1,6 @@
-export const useDemoMode = () => {
-  const config = useRuntimeConfig()
+import { computed } from 'vue'
+import { config } from '../config.ts'
 
-  const isDemoModeEnabled = computed(() => {
-    return String(config.public.demoModeEnabled) === 'true'
-  })
-
-  return {
-    isDemoModeEnabled,
-  }
-}
+export const useDemoMode = () => ({
+  isDemoModeEnabled: computed(() => config.demoModeEnabled),
+})

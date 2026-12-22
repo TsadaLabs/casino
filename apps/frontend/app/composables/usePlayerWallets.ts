@@ -1,4 +1,8 @@
-import { usePlayerAuth } from '~/composables/usePlayerAuth'
+import { ofetch } from 'ofetch'
+import { config } from '../config.ts'
+import { usePlayerAuth } from './usePlayerAuth.ts'
+import { useCountryBlocking } from './useCountryBlocking.ts'
+import { ref, computed } from 'vue'
 
 export type PlayerWallet = {
   id: number
@@ -22,13 +26,12 @@ type WalletsResponse = {
   data: PlayerWallet[]
 }
 
-export const usePlayerWallets = () => {
-  const config = useRuntimeConfig()
+const createState = () => {
   const { authHeader, token, clearLocalSession } = usePlayerAuth()
   const { blockFromError } = useCountryBlocking()
 
-  const wallets = useState<PlayerWallet[]>('player-wallets', () => [])
-  const selectedWalletId = useState<number | null>('player-selected-wallet-id', () => null)
+  const wallets = ref<PlayerWallet[]>([])
+  const selectedWalletId = ref<number | null>(null)
 
   const fundsWallets = computed(() => wallets.value.filter(wallet => wallet.type === 'funds'))
 
@@ -74,9 +77,9 @@ export const usePlayerWallets = () => {
     let response: WalletsResponse
 
     try {
-      response = await $fetch<WalletsResponse>('/api/player/wallets', {
+      response = await ofetch<WalletsResponse>('/api/player/wallets', {
         method: 'GET',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         headers: authHeader.value,
       })
     } catch (error: any) {
@@ -117,9 +120,9 @@ export const usePlayerWallets = () => {
     }
 
     try {
-      await $fetch(`/api/player/wallets/${walletId}/select`, {
+      await ofetch(`/api/player/wallets/${walletId}/select`, {
         method: 'PUT',
-        baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
+        baseURL: config.apiBaseUrl,
         headers: authHeader.value,
       })
     } catch (error: any) {
@@ -154,3 +157,6 @@ export const usePlayerWallets = () => {
     clearWallets,
   }
 }
+
+const state = createState()
+export const usePlayerWallets = () => state

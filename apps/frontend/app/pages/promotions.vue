@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { usePublicData } from '~/composables/usePublicData'
+import { computed } from 'vue'
+
 type PublicBonus = {
   id: number
   code: string
@@ -25,14 +28,8 @@ type PublicBonusResponse = {
   data: PublicBonus[]
 }
 
-const config = useRuntimeConfig()
-
-const { data, pending, error } = await useFetch<PublicBonusResponse>('/api/public/bonuses', {
-  baseURL: import.meta.server ? config.apiInternalBaseUrl : config.public.apiBaseUrl,
-  key: 'promotions-page',
-  query: {
-    per_page: 100,
-  },
+const { data, pending, error } = usePublicData<PublicBonusResponse>('/api/public/bonuses', {
+  per_page: 100,
 })
 
 const bonuses = computed(() => data.value?.data ?? [])
@@ -47,7 +44,7 @@ const formatBonusType = (value: string): string => value
   <main class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
     <div class="mb-5 flex items-center justify-between">
       <h1 class="text-xl font-bold sm:text-2xl">Promotions</h1>
-      <NuxtLink to="/" class="text-sm text-emerald-400 hover:text-emerald-300">Back to home</NuxtLink>
+      <RouterLink to="/" class="text-sm text-emerald-400 hover:text-emerald-300">Back to home</RouterLink>
     </div>
 
     <p class="mb-6 text-sm text-slate-400">
