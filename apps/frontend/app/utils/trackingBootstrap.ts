@@ -9,7 +9,7 @@ function identifier(name: 'vid' | 'sid') {
   return id
 }
 
-export function recordVisit(url: URL) {
+export async function recordVisit(url: URL) {
   return fetch(config.apiBaseUrl + '/api/public/visit', {
     method: 'POST',
     keepalive: true,

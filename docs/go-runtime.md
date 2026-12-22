@@ -7,19 +7,32 @@ Use Linux with Docker Compose v2 and a trusted source checkout. The `./casino` l
 1. Provision two empty PostgreSQL 17 databases on one cluster, an owner with schema privileges, distinct read and write login roles and a dedicated Redis instance. These services must be reachable from the Compose network. Use a dedicated host or reserve Compose project `casino-go` on this daemon.
 2. Create `/srv/casino` with permissions `0700` and an `operator.env` file with permissions `0600`. Use the [example](../infra/operator/operator.env.example). Supply raw `KEY=value` lines without quoting, interpolation or shell commands. Configure the three URLs for the same main database, including URL-encoded credentials. Use only `sslmode` in the migration URL query. Keep the provider encryption key on the operator host and in a separate protected backup.
 3. Choose a unique WebSocket secret and a bootstrap password of 12–72 bytes. Set actual HTTPS player and API URLs, exact browser origins and a WebSocket hostname. Keep external traffic closed until health and login checks succeed.
-4. Verify the signed manifest and configuration, then install stable v0.5.1. Use a separate installation for the Go runtime. The operator cannot upgrade a Laravel installation or import its data.
+4. Verify the signed manifest and configuration, then install stable v0.5.2. Use a separate installation for the Go runtime. The operator cannot upgrade a Laravel installation or import its data.
 
 ```bash
-./casino plan --version v0.5.1
-./casino setup --version v0.5.1
+./casino plan --version v0.5.2
+./casino setup --version v0.5.2
 ./casino status
 ```
 
 All commands accept `--root DIR`. To verify offline metadata, provide `--bundle DIR` containing `go-release.json`, `go-release.json.sig` and `go-candidate.yaml` alongside the exact `--version`. Installation pulls the three signed image digests from GHCR. The operator requires the exact embedded template. Changing that template or verification key requires a reviewed operator upgrade.
 
-**For versions before v0.5.0, first [upgrade the host operator and update agent](#static-player-upgrade).** For an operator-managed v0.5.0, v0.4.x or v0.3.x installation or a v0.3.0 release candidate, use `./casino plan --version v0.5.1` and then `./casino update --version v0.5.1` during a maintenance window. Everyone must sign in again when upgrading from RC1 through RC4. RC5 already includes the session migration.
+**For versions before v0.5.0, first [upgrade the host operator and update agent](#static-player-upgrade).** For an operator-managed v0.5.1, v0.5.0, v0.4.x or v0.3.x installation or a v0.3.0 release candidate, use `./casino plan --version v0.5.2` and then `./casino update --version v0.5.2` during a maintenance window. Everyone must sign in again when upgrading from RC1 through RC4. RC5 already includes the session migration.
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
+
+### Player requests
+
+The player first checks country access for each new document. Keep this response private and uncached. A direct game page then requests the game by slug and the site settings. The public bootstrap cache varies by scope, locale and audience. Preserve query parameters in any CDN cache key.
+
+| Bootstrap scope | Contents | Requested by |
+| --- | --- | --- |
+| `site` | Public name, logos and tracking tag | Direct visits outside the lobby |
+| `lobby` | Site settings and the enabled home carousel | Lobby |
+| `payments` | Public payment methods, currencies and routes | Open wallet |
+| Omitted | Original tracking, banner and payment response | Earlier clients |
+
+Only the lobby loads `/api/public/home`. The first categories and promotions pages are reused for 60 seconds within the same document. The footer loads near the bottom of the page using the browser language. Where visit tracking is enabled, the player defers the initial visit until after rendering, with a fallback on page exit or after two seconds.
 
 ### Provider defaults
 
@@ -41,7 +54,7 @@ The host operator built from this checkout supports three optional settings in `
 
 ### Dashboard update channels
 
-The dashboard updates service images only. If upgrading from a version before v0.5.0 to v0.5.1 in **Settings → Updates**, [upgrade the host operator and agent](#static-player-upgrade) and review [provider credentials](#provider-credentials). Check that the dashboard reports the expected version and owner.
+The dashboard updates service images only. If upgrading from a version before v0.5.0 to v0.5.2 in **Settings → Updates**, [upgrade the host operator and agent](#static-player-upgrade) and review [provider credentials](#provider-credentials). Check that the dashboard reports the expected version and owner.
 
 In **Settings → Updates**, the update owner can choose **Stable** (default) or **Preview**. Preview checks both final versions and published `-rc.N` prereleases in semantic version order. Both channels require the signed manifest and matching template. Discovery fails if a complete Preview scan exceeds ten pages of 50 releases or verification fails.
 
@@ -81,7 +94,7 @@ Use `CASINO_REDIS_URL` for a dedicated Redis instance. `CASINO_ORIGINS` lists ex
 
 ### Static player upgrade
 
-When crossing the v0.5.0 boundary, pause automatic updates or stop the idle agent. From a trusted v0.5.1 checkout, run `./casino plan --version v0.5.1` against the existing installation root. Install the newly built `apps/api-go/.build/casino` as the host operator, preserving the previous binary for recovery. For a CLI update keep the agent stopped until the update and status checks finish. For a dashboard update restart the agent with the new binary before scheduling installation. Previous operators probe the player using Node.js, which is absent from the nginx image. The new operator uses wget on the same loopback ports and can probe both generations of images. The signed Compose template stays unchanged.
+When crossing the v0.5.0 boundary, pause automatic updates or stop the idle agent. From a trusted v0.5.2 checkout, run `./casino plan --version v0.5.2` against the existing installation root. Install the newly built `apps/api-go/.build/casino` as the host operator, preserving the previous binary for recovery. For a CLI update keep the agent stopped until the update and status checks finish. For a dashboard update restart the agent with the new binary before scheduling installation. Previous operators probe the player using Node.js, which is absent from the nginx image. The new operator uses wget on the same loopback ports and can probe both generations of images. The signed Compose template stays unchanged.
 
 Preserve the player host header for demo routing. Forward country information through the trusted API ingress. The player now requests its country decision from the public API. Verify the restriction screen and the active catalog from allowed and restricted test locations before opening traffic. See [player caching and Cloudflare](../apps/frontend/README.md#cloudflare). No schema update is needed for the player changes. For recovery use the documented installation recovery procedure and the previously verified image set. A normal operator update rejects downgrades.
 

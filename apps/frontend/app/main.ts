@@ -4,8 +4,9 @@ import { ofetch } from 'ofetch'
 import App from './app.vue'
 import { playerRouter } from './router'
 import { config } from './config'
-import { bootstrap, useBootstrap } from './composables/useBootstrap'
-import { home } from './composables/useCasinoState'
+import { bootstrap } from './composables/useBootstrap'
+import { loadingPublicData } from './composables/usePublicData'
+import { recordVisit, startGoogleTag } from './utils/trackingBootstrap'
 import { usePlayerAuth } from './composables/usePlayerAuth'
 import { usePlayerWallets } from './composables/usePlayerWallets'
 import { useCountryBlocking } from './composables/useCountryBlocking'
@@ -74,6 +75,26 @@ function startRealtime() {
 
 const root = document.getElementById('app')!
 
+// Send once after the first page settles, or on an early exit / slow connection.
+function deferVisit(landing: URL) {
+  let sent = false
+  function send() {
+    if (sent) return
+    sent = true
+    clearTimeout(deadline)
+    window.removeEventListener('pagehide', send)
+    if (!useCountryBlocking().isBlocked.value) void recordVisit(landing).catch(() => {})
+  }
+  const deadline = setTimeout(send, 2000)
+  window.addEventListener('pagehide', send, { once: true })
+  const afterPaint = () => requestAnimationFrame(() => setTimeout(send, 0))
+  if (loadingPublicData.value) {
+    watch(loadingPublicData, afterPaint, { once: true, flush: 'post' })
+  } else {
+    afterPaint()
+  }
+}
+
 async function start() {
   const demo = isTsadaDemo(location.hostname)
   const app = createApp(App).provide('showDemo', demo)
@@ -85,18 +106,13 @@ async function start() {
 
   const { restoreSession } = usePlayerAuth()
   const isCallback = /^\/auth\/oauth\/callback\/?$/i.test(location.pathname)
-  void home.start()
   void bootstrap.start().then(() => {
-    const { googleTagId } = useBootstrap()
-    const id = googleTagId.value
+    const id = bootstrap.data.value?.data?.tracking?.google_tag_id?.trim()
     if (id && !isCallback) {
-      void import('./utils/trackingBootstrap').then(m => m.startGoogleTag(id))
+      startGoogleTag(id)
     }
   })
-  if (config.trackingEnabled && !isCallback) {
-    const url = new URL(location.href)
-    void import('./utils/trackingBootstrap').then(m => m.recordVisit(url)).catch(() => {})
-  }
+  const visit = config.trackingEnabled && !isCallback ? new URL(location.href) : null
   await restoreSession()
   const router = playerRouter(createWebHistory())
   router.afterEach((to, _from, failure) => {
@@ -111,6 +127,7 @@ async function start() {
   app.mount(root)
   root.inert = false
   startRealtime()
+  if (visit) deferVisit(visit)
 }
 
 start().catch(() => {

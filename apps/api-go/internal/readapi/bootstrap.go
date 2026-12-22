@@ -34,7 +34,7 @@ const paymentCatalogSQL = `
     GROUP BY p.id ORDER BY p.sort_order,p.id`
 
 type bootstrapKey struct {
-	locale, audience string
+	locale, audience, scope string
 }
 type bootstrapEntry struct {
 	until   time.Time
@@ -69,10 +69,17 @@ func (api catalog) bootstrap(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	key := bootstrapKey{locale: params.locale, audience: params.audience}
+	scope := r.URL.Query().Get("scope")
+	switch scope {
+	case "", "site", "lobby", "payments":
+	default:
+		respond(w, 422, map[string]string{"message": "Invalid bootstrap scope."})
+		return
+	}
+	key := bootstrapKey{locale: params.locale, audience: params.audience, scope: scope}
 	payload := api.cache.get(key)
 	if payload == nil {
-		built, err := api.buildBootstrap(r, params)
+		built, err := api.buildBootstrap(r, params, scope)
 		if err != nil {
 			failure(w, err)
 			return
@@ -84,30 +91,50 @@ func (api catalog) bootstrap(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, payload)
 }
 
-func (api catalog) buildBootstrap(r *http.Request, params contentParams) (json.RawMessage, error) {
-	var tag *string
-	if err := api.db.QueryRow(r.Context(), trackingSQL).Scan(&tag); err != nil {
-		return nil, err
+// Keep the original response for clients that do not request a scope.
+func (api catalog) buildBootstrap(r *http.Request, params contentParams, scope string) (json.RawMessage, error) {
+	data := map[string]any{}
+	if scope != "payments" {
+		var tag *string
+		if err := api.db.QueryRow(r.Context(), trackingSQL).Scan(&tag); err != nil {
+			return nil, err
+		}
+		data["tracking"] = map[string]any{"google_tag_id": tag}
 	}
-	rows, err := api.query(r.Context(), placementSQL+" WHERE is_active AND include_in_bootstrap ORDER BY id")
-	if err != nil {
-		return nil, err
-	}
-	placements := map[string]any{}
-	for _, placement := range rows {
-		items, err := api.placementBanners(r, params, placement)
+	if scope == "site" || scope == "lobby" {
+		var branding json.RawMessage
+		err := api.db.QueryRow(r.Context(), `SELECT json_object_agg(name, payload)
+			FROM settings WHERE "group"='general' AND name IN ('name','horizontal_logo_url','square_logo_url')`).Scan(&branding)
 		if err != nil {
 			return nil, err
 		}
-		placements[placement["key"].(string)] = items
+		data["branding"] = branding
 	}
-	providers, err := api.query(r.Context(), paymentCatalogSQL)
-	if err != nil {
-		return nil, err
+	if scope == "" || scope == "lobby" {
+		query := placementSQL + " WHERE is_active AND include_in_bootstrap"
+		if scope == "lobby" {
+			query += " AND key='home_carousel'"
+		}
+		rows, err := api.query(r.Context(), query+" ORDER BY id")
+		if err != nil {
+			return nil, err
+		}
+		placements := map[string]any{}
+		for _, placement := range rows {
+			items, err := api.placementBanners(r, params, placement)
+			if err != nil {
+				return nil, err
+			}
+			placements[placement["key"].(string)] = items
+		}
+		data["banners"] = map[string]any{"placements": placements}
 	}
-	return json.Marshal(map[string]any{"data": map[string]any{
-		"tracking": map[string]any{"google_tag_id": tag},
-		"banners":  map[string]any{"placements": placements},
-		"payments": map[string]any{"providers": providers},
-	}})
+	if scope == "" || scope == "payments" {
+		providers, err := api.query(r.Context(), paymentCatalogSQL)
+		if err != nil {
+			return nil, err
+		}
+		data["payments"] = map[string]any{"providers": providers}
+	}
+	return json.Marshal(map[string]any{"data": data})
 }

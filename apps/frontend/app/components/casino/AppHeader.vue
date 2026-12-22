@@ -4,7 +4,7 @@ import { usePlayerWallets } from '~/composables/usePlayerWallets'
 import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import AccountMenu from '~/components/casino/AccountMenu.vue'
 import { useDemoMode } from '~/composables/useDemoMode'
-import { home } from '~/composables/useCasinoState'
+import { bootstrap } from '~/composables/useBootstrap'
 
 const WalletModal = defineAsyncComponent(() => import('./WalletModal.vue'))
 const PlayerBalance = defineAsyncComponent(() => import('./PlayerBalance.vue'))
@@ -75,7 +75,7 @@ onMounted(async () => {
     <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
       <div class="flex items-center gap-2">
         <RouterLink to="/" class="flex shrink-0 items-center text-lg font-bold tracking-wide text-emerald-400">
-          <span v-if="home.pending.value" class="h-7 w-28 rounded bg-slate-800" aria-label="Home" />
+          <span v-if="bootstrap.pending.value" class="h-7 w-28 rounded bg-slate-800" aria-label="Home" />
           <img
             v-else-if="props.horizontalLogoUrl"
             :src="props.horizontalLogoUrl"

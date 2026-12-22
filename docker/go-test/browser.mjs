@@ -73,7 +73,12 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.name))
   const loaded = []
-  page.on('request', req => loaded.push(new URL(req.url()).pathname))
+  const publicRequests = []
+  page.on('request', req => {
+    const url = new URL(req.url())
+    loaded.push(url.pathname)
+    if (url.pathname.startsWith('/api/public/')) publicRequests.push(url.pathname + url.search)
+  })
   await page.route('**/*', route => {
     const origin = new URL(route.request().url()).origin
     return [frontend, api].includes(origin) ? route.continue() : route.abort()
@@ -88,6 +93,7 @@ try {
   console.log('Local Chromium fixture', timing)
   assert.equal(loaded.filter(p => p === '/api/public/home').length, 1)
   assert.equal(loaded.filter(p => p === '/api/public/bootstrap').length, 1)
+  assert.ok(publicRequests.includes('/api/public/bootstrap?scope=lobby'))
   assert.ok(!loaded.some(p => /WalletModal|usePlayerRealtime|PlayerBalance/.test(p)))
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const nav = page.getByRole('navigation', { name: 'Mobile bottom navigation' })
@@ -105,6 +111,15 @@ try {
   assert.equal(await menu.getAttribute('aria-expanded'), 'false')
   await promotions.click()
   await page.waitForURL('**/promotions')
+  const categories = nav.getByRole('link', { name: 'Categories' })
+  for (let i = 0; i < 2; i++) {
+    await categories.click()
+    await page.getByRole('main').getByText('Synthetic catalog', { exact: true }).waitFor({ timeout: 8000 })
+    await promotions.click()
+    await page.waitForURL('**/promotions')
+  }
+  assert.equal(publicRequests.filter(p => p === '/api/public/categories?per_page=12').length, 1)
+  assert.equal(publicRequests.filter(p => p === '/api/public/bonuses?per_page=100').length, 1)
   // Simulate the demo intro and carousel above the search field.
   const intro = await page.addStyleTag({ content: '#home-search { margin-top: 100vh }' })
   await nav.getByRole('button', { name: 'Search games' }).click()
@@ -121,8 +136,22 @@ try {
   await page.getByText('Search Results', { exact: true }).waitFor({ timeout: 8000 })
   await game.click({ timeout: 8000 })
   await page.waitForURL('**/games/routing-fixture')
-  await page.reload()
+  await page.getByRole('heading', { name: 'Catalog routing fixture' }).waitFor({ timeout: 8000 })
+  await page.setViewportSize({ width: 412, height: 823 })
+  publicRequests.length = 0
+  await page.reload({ waitUntil: 'networkidle' })
   await page.getByText('Catalog routing fixture', { exact: true }).first().waitFor({ timeout: 8000 })
+  assert.deepEqual(publicRequests, [
+    '/api/public/country-access', '/api/public/bootstrap?scope=site', '/api/public/games/routing-fixture',
+  ])
+  const footer = page.waitForResponse(r => r.url().includes('/api/public/footer?locale=en'), { timeout: 5000 })
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+  assert.equal((await footer).status(), 200)
+  await homeButton.click()
+  await game.waitFor({ timeout: 8000 })
+  assert.ok(publicRequests.includes('/api/public/bootstrap?scope=lobby'))
+  assert.equal(publicRequests.filter(p => p === '/api/public/home').length, 1)
+  console.log('PASS three direct game reads, deferred footer, lobby navigation and cached listings')
   for (const [path, text] of [['/categories', 'Synthetic catalog'], ['/publishers', 'Synthetic'], ['/categories/synthetic', 'Synthetic catalog'], ['/publishers/studio', 'Synthetic']]) {
     await page.goto(frontend + path)
     await page.getByRole('main').getByText(text, { exact: true }).first().waitFor({ timeout: 8000 })
@@ -280,11 +309,18 @@ try {
   }
   {
     const player = await browser.newPage()
+    const paymentUrl = api + '/api/public/bootstrap?scope=payments'
+    let paymentReads = 0
+    player.on('request', req => { if (req.url() === paymentUrl) paymentReads++ })
     await player.route('**/*', route => [frontend, api].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort())
     await player.goto(frontend)
     await player.evaluate(token => localStorage.setItem('tsada.token', token), process.env.TEST_PLAYER_TOKEN)
     await player.goto(frontend + '/account', { waitUntil: 'networkidle' })
+    assert.equal(paymentReads, 0)
+    const providers = player.waitForResponse(r => r.url() === paymentUrl, { timeout: 8000 })
     await player.getByRole('button', { name: 'Wallet', exact: true }).click({ timeout: 8000 })
+    assert.equal((await providers).status(), 200)
+    assert.equal(paymentReads, 1)
     await player.getByText('Choose payment method').waitFor({ timeout: 8000 })
     await player.getByRole('button', { name: 'Close Wallet' }).last().click()
     await checkLogout(player, 'player', process.env.TEST_PLAYER_TOKEN)

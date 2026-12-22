@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { useBootstrap } from '~/composables/useBootstrap'
+import { lobbyBootstrap } from '~/composables/useBootstrap'
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import type { PublicBootstrapBanner } from '~/composables/useBootstrap'
 
 const AUTOPLAY_INTERVAL_MS = 5000
 
-const { homeCarouselBanners } = useBootstrap()
+void lobbyBootstrap.start()
 
 const current = ref(0)
 let autoplayTimer: number | undefined
 
-const banners = computed(() => homeCarouselBanners.value)
+const banners = computed(() => lobbyBootstrap.data.value?.data?.banners?.placements?.home_carousel ?? [])
 const hasBanners = computed(() => banners.value.length > 0)
 const maxIndex = computed(() => Math.max(banners.value.length - 1, 0))
 

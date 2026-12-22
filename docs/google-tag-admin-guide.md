@@ -1,6 +1,6 @@
 # Google Tag Admin Guide
 
-Google Tag is used to connect Google Analytics, Google Ads, and other Google marketing tools to the public casino website. The casino admin panel stores only the public Tag ID. When the provider is enabled, the frontend automatically injects the Google Tag script into server-rendered HTML pages.
+Google Tag is used to connect Google Analytics, Google Ads, and other Google marketing tools to the public casino website. The casino admin panel stores only the public Tag ID. When the provider is enabled, the player loads the Google Tag script after country access is allowed and the site or lobby bootstrap returns a Tag ID. The OAuth callback skips tracking.
 
 ## Where To Configure It
 
@@ -88,7 +88,7 @@ If Google Tag Assistant does not detect the tag immediately after saving, wait 1
 Contact the technical team if:
 
 - **Google Tag** is missing from the **Providers** section;
-- the tag does not appear in the HTML after more than 1 minute;
+- the tag request is missing from the Network tab after a minute and a reload;
 - Google Tag Assistant reports an installation error;
 - multiple independent Google tags need to be connected at the same time;
 - consent mode, enhanced conversions, or custom ecommerce events need to be configured.

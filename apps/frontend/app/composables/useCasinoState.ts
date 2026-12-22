@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { bootstrap } from './useBootstrap'
 import { sharedResource } from './usePublicData'
 import type { GameImage } from '~/utils/gameImage'
 
@@ -82,16 +83,17 @@ export const home = sharedResource<HomeApiResponse>('/api/public/home')
 export const useCasinoState = () => {
   const { data } = home
 
+  const branding = computed(() => bootstrap.data.value?.data?.branding ?? data.value?.data?.settings?.general)
   const casinoName = computed(() => {
-    return data.value?.data?.settings?.general?.name ?? 'TSADACASINO'
+    return branding.value?.name ?? 'TSADACASINO'
   })
 
   const horizontalLogoUrl = computed(() => {
-    return data.value?.data?.settings?.general?.horizontal_logo_url ?? null
+    return branding.value?.horizontal_logo_url ?? null
   })
 
   const squareLogoUrl = computed(() => {
-    return data.value?.data?.settings?.general?.square_logo_url ?? null
+    return branding.value?.square_logo_url ?? null
   })
 
   const lobbySettings = computed<CasinoLobbySettings>(() => {

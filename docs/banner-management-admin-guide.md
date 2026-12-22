@@ -126,7 +126,7 @@ Rules:
 
 ## Bootstrap
 
-The frontend bootstrap endpoint provides data required for initial rendering.
+The lobby requests `/api/public/bootstrap?scope=lobby` for the home carousel. Opening a game directly skips carousel data.
 
 A placement is included in bootstrap only when `Include in Bootstrap` is enabled. The homepage carousel currently reads banners from:
 

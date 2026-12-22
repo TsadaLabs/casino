@@ -4,6 +4,14 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-22
+
+### Player request optimization
+
+- Direct game visits fetch site settings and the game after country access succeeds. The player prioritizes the cover image, defers anonymous visit recording and loads footer links near the bottom of the page.
+- Only the lobby requests the home catalog and carousel. Payment methods load when the wallet opens. The browser reuses the first categories and promotions pages for 60 seconds.
+- The Go API keeps the previous bootstrap response for existing clients. Preserve query parameters in CDN cache keys. No database migrations are required. Installations older than v0.5.0 still require the [static player operator upgrade](https://github.com/TsadaLabs/casino/blob/v0.5.2/docs/go-runtime.md#static-player-upgrade).
+
 ## 0.5.1 - 2026-12-22
 
 ### Mobile player navigation

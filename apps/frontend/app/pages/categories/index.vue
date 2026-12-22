@@ -1,8 +1,5 @@
-<script setup lang="ts">
-import { ofetch } from 'ofetch'
-import { config } from '~/config'
-import { usePublicData } from '~/composables/usePublicData'
-import { ref, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
+<script lang="ts">
+import { sharedResource } from '~/composables/usePublicData'
 
 type CategoryItem = {
   id: number
@@ -18,9 +15,16 @@ type CategoryApiResponse = {
   }
 }
 
-const { data, pending, error } = usePublicData<CategoryApiResponse>('/api/public/categories', {
-  per_page: 12,
-})
+const categoryPage = sharedResource<CategoryApiResponse>('/api/public/categories?per_page=12', 60_000)
+</script>
+
+<script setup lang="ts">
+import { ofetch } from 'ofetch'
+import { config } from '~/config'
+import { ref, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
+
+void categoryPage.start()
+const { data, pending, error } = categoryPage
 
 const categories = ref<CategoryItem[]>(data.value?.data ?? [])
 const nextCursor = ref<string | null>(data.value?.meta?.next_cursor ?? null)

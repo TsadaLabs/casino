@@ -1,6 +1,5 @@
-<script setup lang="ts">
-import { usePublicData } from '~/composables/usePublicData'
-import { computed } from 'vue'
+<script lang="ts">
+import { sharedResource } from '~/composables/usePublicData'
 
 type PublicBonus = {
   id: number
@@ -28,9 +27,14 @@ type PublicBonusResponse = {
   data: PublicBonus[]
 }
 
-const { data, pending, error } = usePublicData<PublicBonusResponse>('/api/public/bonuses', {
-  per_page: 100,
-})
+const promotionPage = sharedResource<PublicBonusResponse>('/api/public/bonuses?per_page=100', 60_000)
+</script>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+
+void promotionPage.start()
+const { data, pending, error } = promotionPage
 
 const bonuses = computed(() => data.value?.data ?? [])
 

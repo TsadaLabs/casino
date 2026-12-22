@@ -1,8 +1,13 @@
 import { computed } from 'vue'
-import { sharedResource } from './usePublicData'
+import { sharedResource, usePublicData } from './usePublicData'
 
 type BootstrapApiResponse = {
   data?: {
+    branding?: {
+      name?: string
+      horizontal_logo_url?: string | null
+      square_logo_url?: string | null
+    }
     tracking?: {
       google_tag_id?: string | null
     }
@@ -62,38 +67,14 @@ export type PublicBootstrapBanner = {
   } | null
 }
 
-export const bootstrap = sharedResource<BootstrapApiResponse>('/api/public/bootstrap')
+// A direct lobby visit gets the carousel and site settings in one request.
+export const lobbyBootstrap = sharedResource<BootstrapApiResponse>('/api/public/bootstrap?scope=lobby')
+export const bootstrap = typeof location !== 'undefined' && location.pathname === '/'
+  ? lobbyBootstrap
+  : sharedResource<BootstrapApiResponse>('/api/public/bootstrap?scope=site')
 
-export const useBootstrap = () => {
-  const { data, error, status } = bootstrap
-
-  const googleTagId = computed(() => {
-    const value = data.value?.data?.tracking?.google_tag_id
-
-    return typeof value === 'string' && value.length > 0 ? value : null
-  })
-
-  const bannerPlacements = computed(() => {
-    return data.value?.data?.banners?.placements ?? {}
-  })
-
-  const homeCarouselBanners = computed<PublicBootstrapBanner[]>(() => {
-    const banners = bannerPlacements.value.home_carousel
-
-    return Array.isArray(banners) ? banners : []
-  })
-
-  const paymentProviders = computed<PublicPaymentProvider[]>(() => {
-    return data.value?.data?.payments?.providers ?? []
-  })
-
-  return {
-    data,
-    error,
-    status,
-    googleTagId,
-    bannerPlacements,
-    homeCarouselBanners,
-    paymentProviders,
-  }
+export function usePaymentProviders() {
+  const { data, error, status } = usePublicData<BootstrapApiResponse>('/api/public/bootstrap', { scope: 'payments' })
+  const paymentProviders = computed(() => data.value?.data?.payments?.providers ?? [])
+  return { paymentProviders, error, status }
 }

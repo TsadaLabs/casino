@@ -68,6 +68,39 @@ func callAt(t *testing.T, origin, method, path, token string, body object, statu
 	}
 	return result
 }
+func TestPublicBootstrapScopes(t *testing.T) {
+	isolated(t)
+	const path = "/api/public/bootstrap"
+	for _, test := range []struct {
+		query string
+		keys  []string
+	}{
+		{"", []string{"tracking", "banners", "payments"}},
+		{"?scope=site", []string{"branding", "tracking"}},
+		{"?scope=lobby", []string{"branding", "tracking", "banners"}},
+		{"?scope=payments", []string{"payments"}},
+		{"?scope=site", []string{"branding", "tracking"}},
+	} {
+		data := call(t, "GET", path+test.query, "", nil, 200)["data"].(object)
+		if len(data) != len(test.keys) {
+			t.Fatalf("unexpected fields for %s", test.query)
+		}
+		for _, key := range test.keys {
+			if data[key] == nil {
+				t.Fatalf("missing %s for %s", key, test.query)
+			}
+		}
+		if branding, ok := data["branding"].(object); ok {
+			for key := range branding {
+				if key != "name" && key != "horizontal_logo_url" && key != "square_logo_url" {
+					t.Fatal("unexpected public branding field")
+				}
+			}
+		}
+	}
+	call(t, "GET", path+"?scope=invalid", "", nil, 422)
+}
+
 func TestStandalone(t *testing.T) {
 	isolated(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)

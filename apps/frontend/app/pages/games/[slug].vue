@@ -260,7 +260,8 @@ watch(slug, () => {
               sizes="(max-width: 1023px) 100vw, 50vw"
               :alt="gameData?.data.name"
               class="h-full w-full object-cover"
-              loading="lazy"
+              loading="eager"
+              fetchpriority="high"
               decoding="async"
             >
           </div>

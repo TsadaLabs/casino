@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePlayerWallets } from '~/composables/usePlayerWallets'
-import { useBootstrap } from '~/composables/useBootstrap'
+import { usePaymentProviders } from '~/composables/useBootstrap'
 import { ref, computed, watch, defineAsyncComponent } from 'vue'
 import type { PublicPaymentCurrency, PublicPaymentProvider } from '~/composables/useBootstrap'
 import type { PlayerWallet } from '~/composables/usePlayerWallets'
@@ -24,7 +24,7 @@ const {
   paymentProviders: paymentProviderCatalog,
   error: bootstrapError,
   status: bootstrapStatus,
-} = useBootstrap()
+} = usePaymentProviders()
 
 const activeTab = ref<'deposit' | 'withdrawal'>('deposit')
 const selectedProviderId = ref<number | null>(null)

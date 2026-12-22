@@ -7,6 +7,7 @@ import CasinoLobby from '~/components/casino/Lobby.vue'
 
 const CasinoSearchResults = defineAsyncComponent(() => import('~/components/casino/SearchResults.vue'))
 const showDemo = inject('showDemo', false)
+void home.start()
 const { pending, error } = home
 const { categories, publishers, gameSections, lobbySettings } = useCasinoState()
 
