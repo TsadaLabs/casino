@@ -6,8 +6,10 @@ import { useCountryBlocking } from '~/composables/useCountryBlocking'
 import { usePublicData } from '~/composables/usePublicData'
 import { useSeoMeta } from '~/composables/useSeoMeta'
 import { gameImageSrcset, resolveGameImageUrl } from '~/utils/gameImage'
-import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { usePlayerWallets } from '~/composables/usePlayerWallets'
+import { gameOrigin, isGameExit, type GameSessionResponse } from '~/utils/gameExit'
 import type { GameImage } from '~/utils/gameImage'
 
 type GameItem = {
@@ -43,6 +45,10 @@ type GameShowResponse = {
 }
 
 const route = useRoute()
+const router = useRouter()
+const { fetchWallets } = usePlayerWallets()
+const gameFrame = ref<HTMLIFrameElement | null>(null)
+const playerOrigin = ref<string | null>(null)
 const { isAuthenticated, authHeader } = usePlayerAuth()
 const { blockFromError } = useCountryBlocking()
 const selectedCurrencyId = ref<number | null>(null)
@@ -54,7 +60,9 @@ const showIframe = ref(false)
 
 onMounted(() => {
   isHydrated.value = true
+  window.addEventListener('message', onGameMessage)
 })
+onUnmounted(() => window.removeEventListener('message', onGameMessage))
 
 const slug = computed(() => String(route.params.slug ?? ''))
 
@@ -141,6 +149,18 @@ const canDemo = computed(() => selectedCurrencyId.value !== null)
 const resetSessionView = () => {
   showIframe.value = false
   sessionRedirectUrl.value = null
+  playerOrigin.value = null
+}
+
+function exitToLobby() {
+  if (!showIframe.value) return
+  resetSessionView()
+  if (isAuthenticated.value) void fetchWallets().catch(() => undefined)
+  void router.replace('/')
+}
+
+function onGameMessage(event: MessageEvent) {
+  if (isGameExit(event, gameFrame.value?.contentWindow ?? null, playerOrigin.value)) exitToLobby()
 }
 
 const startSession = async (sessionType: 'real' | 'demo') => {
@@ -161,7 +181,7 @@ const startSession = async (sessionType: 'real' | 'demo') => {
     const isGuestDemo = sessionType === 'demo' && !isAuthenticated.value
 
     const response = isGuestDemo
-      ? await ofetch<{ data: { redirect_url: string } }>('/api/public/sessions', {
+      ? await ofetch<GameSessionResponse>('/api/public/sessions', {
         method: 'POST',
         baseURL: config.apiBaseUrl,
         body: {
@@ -170,7 +190,7 @@ const startSession = async (sessionType: 'real' | 'demo') => {
           session_type: sessionType,
         },
       })
-      : await ofetch<{ data: { redirect_url: string } }>('/api/player/sessions', {
+      : await ofetch<GameSessionResponse>('/api/player/sessions', {
         method: 'POST',
         baseURL: config.apiBaseUrl,
         headers: authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined,
@@ -188,6 +208,18 @@ const startSession = async (sessionType: 'real' | 'demo') => {
       return
     }
 
+    const launchOrigin = gameOrigin(redirectUrl)
+    if (!launchOrigin) {
+      sessionError.value = 'Invalid game launch URL.'
+      return
+    }
+    if (response.data.presentation === 'redirect') {
+      window.location.assign(redirectUrl)
+      return
+    }
+
+    // One-time launch URLs can redirect to a separate trusted player origin.
+    playerOrigin.value = gameOrigin(response.data.player_origin ?? launchOrigin)
     sessionRedirectUrl.value = redirectUrl
     showIframe.value = true
   } catch (error: any) {
@@ -217,11 +249,12 @@ watch(slug, () => {
       <div class="h-[calc(100vh-11rem)] w-full bg-slate-950">
         <iframe
           v-if="sessionRedirectUrl"
+          ref="gameFrame"
           :src="sessionRedirectUrl"
           class="h-full w-full border-0"
           title="Game iframe"
           loading="eager"
-          allow="fullscreen"
+          :allow="playerOrigin ? 'fullscreen ' + playerOrigin : 'fullscreen'"
           referrerpolicy="no-referrer"
         />
 
@@ -231,7 +264,9 @@ watch(slug, () => {
       </div>
 
       <footer class="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-3">
-        <h2 class="text-sm font-semibold text-slate-100">Game Session</h2>
+        <button type="button" class="rounded-md px-2 py-2 text-sm font-semibold text-slate-100 hover:bg-slate-800" @click="exitToLobby">
+          ← Lobby
+        </button>
         <button
           type="button"
           class="rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
