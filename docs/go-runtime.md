@@ -122,6 +122,7 @@ Migration `main_009.sql` adds source ownership metadata and widens type and logo
 
 ### Integration boundaries
 
+- Slotegrator retries must keep the original transaction ID and payload. The main database commits an insufficient-funds refusal with its audit event. The provider database caches the reply. A retry after a credit returns the same refusal and creates no ledger entry. A new wager requires a new ID. If the provider write was interrupted, replay the identical signed command with a fresh nonce to finish recording the response.
 - `CASINO_PUBLIC_API_URL` and `CASINO_PLAYER_URL` select HTTPS callback origins. OAuth uses the selected Google or Facebook client, one-time state and one-time exchange tickets.
 - Email uses authenticated implicit TLS SMTP or the optional Resend key. SMS uses the configured Termii origin, key, sender and channel. The login tests capture synthetic codes in memory. PostgreSQL stores hashed challenges and transactional counters. Redis supplies the shared admin throttle and short-lived subscription grants. No Laravel sessions or pending challenges are imported.
 - `CASINO_SLOT_URL`, merchant ID, merchant key and `CASINO_LAUNCH_ORIGINS` control Slotegrator. The GamingDBX URL and key enable catalog access. The rates endpoint must provide the ticker price API. Feed workers commit a page and the next work item together. The catalog linker only accepts unique publisher and title matches.

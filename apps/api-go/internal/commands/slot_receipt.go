@@ -13,6 +13,8 @@ import (
 
 var slotConflict = errors.New("inconsistent game receipt")
 
+const slotInsufficientDescription = "Not enough money to continue playing"
+
 type slotResult struct {
 	Response   json.RawMessage
 	Entry      *int64
@@ -70,10 +72,13 @@ func (s apiService) settleSlot(ctx context.Context, p slotForm, w slotWallet) (j
 		if e := tx.QueryRow(ctx, `SELECT id,status FROM slotegrator_transactions WHERE provider_transaction_id=$1 AND (request_payload::jsonb-'_fx')=$2::jsonb FOR UPDATE`, external, string(raw)).Scan(&id, &status); e != nil {
 			return e
 		}
-		if status == "processed" {
+		if status == "processed" || status == "failed" {
 			var cached string
-			if e := tx.QueryRow(ctx, "SELECT response_payload::text FROM slotegrator_transactions WHERE id=$1", id).Scan(&cached); e != nil {
+			if e := tx.QueryRow(ctx, "SELECT response_payload::text,coalesce(error_code,'') FROM slotegrator_transactions WHERE id=$1", id).Scan(&cached, &result.Failure); e != nil {
 				return e
+			}
+			if (status == "failed") != (result.Failure != "") {
+				return slotConflict
 			}
 			result.Response = json.RawMessage(cached)
 			return nil
@@ -117,10 +122,11 @@ func (s apiService) settleSlot(ctx context.Context, p slotForm, w slotWallet) (j
 				return w.applySlot(ctx, unit, p, id, amount, &result)
 			})
 			if errors.Is(e, ledger.ErrInsufficient) {
+				// The posting savepoint rolled back. Commit the refusal and the
+				// audit together even if the provider projection fails later.
 				result = slotResult{Failure: "INSUFFICIENT_FUNDS"}
-				const description = "Not enough money to continue playing"
-				result.Response, _ = json.Marshal(fields{"error_code": result.Failure, "error_description": description})
-				return w.slotEvent(ctx, main, v, result, description)
+				result.Response, _ = json.Marshal(fields{"error_code": result.Failure, "error_description": slotInsufficientDescription})
+				e = w.slotEvent(ctx, main, v, result, slotInsufficientDescription)
 			}
 			if e != nil {
 				return e
@@ -135,7 +141,7 @@ func (s apiService) settleSlot(ctx context.Context, p slotForm, w slotWallet) (j
 			return e
 		}
 		if result.Failure != "" {
-			_, e := tx.Exec(ctx, `UPDATE slotegrator_transactions SET status='failed',error_code=$2,error_description='Not enough money to continue playing',processed_at=now(),updated_at=now() WHERE id=$1`, id, result.Failure)
+			_, e := tx.Exec(ctx, `UPDATE slotegrator_transactions SET status='failed',error_code=$2,error_description=$3,response_payload=$4::json,processed_at=now(),updated_at=now() WHERE id=$1`, id, result.Failure, slotInsufficientDescription, string(result.Response))
 			return e
 		}
 		if result.FX != nil {
@@ -228,7 +234,7 @@ func (w slotWallet) applySlot(ctx context.Context, tx pgx.Tx, p slotForm, id int
 	// A refund and a rollback cannot both reverse the same source.
 	reverse := func(source, op string, n int64) error {
 		var pinned string
-		e := tx.QueryRow(ctx, `UPDATE game_receipts SET reversed_by=$1 WHERE wallet_id=$2 AND external_id=$3 AND request->>'action'=$4 AND request->>'game_uuid'=$5 AND (request->>'amount')::numeric=$6::numeric AND upper(request->>'currency')=$7 AND reversed_by IS NULL RETURNING (result->>'Posted')::bigint,coalesce(result->'FX'->>'fx_rate','')`, v["transaction_id"], w.ID, source, op, v["game_uuid"], slotWallet{Precision: w.PayloadPrecision, Balance: n}.display().String(), w.Payload).Scan(&r.Posted, &pinned)
+		e := tx.QueryRow(ctx, `UPDATE game_receipts SET reversed_by=$1 WHERE wallet_id=$2 AND external_id=$3 AND request->>'action'=$4 AND request->>'game_uuid'=$5 AND (request->>'amount')::numeric=$6::numeric AND upper(request->>'currency')=$7 AND coalesce(result->>'Failure','')='' AND reversed_by IS NULL RETURNING (result->>'Posted')::bigint,coalesce(result->'FX'->>'fx_rate','')`, v["transaction_id"], w.ID, source, op, v["game_uuid"], slotWallet{Precision: w.PayloadPrecision, Balance: n}.display().String(), w.Payload).Scan(&r.Posted, &pinned)
 		if e != nil {
 			return e
 		}
