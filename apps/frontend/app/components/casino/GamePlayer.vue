@@ -7,6 +7,7 @@ import { isGameExit } from '~/utils/gameExit'
 const props = defineProps<{
   name: string
   mode: string
+  currency: string
   url: string
   origin: string | null
 }>()
@@ -33,7 +34,7 @@ function resize(expand: boolean) {
 
 onMounted(() => {
   view.value = {
-    mode: props.mode,
+    currency: props.currency,
     expanded: landscape.matches,
     close: () => emit('close'),
     lobby: () => emit('lobby'),
@@ -75,7 +76,7 @@ onBeforeUnmount(() => {
     <iframe
       ref="frame"
       :src="url"
-      :title="name + ' · ' + mode"
+      :title="name + ' · ' + mode + ' · ' + currency"
       class="block min-h-0 w-full flex-1 border-0"
       :allow="origin ? 'fullscreen ' + origin : 'fullscreen'"
       referrerpolicy="no-referrer"

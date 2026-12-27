@@ -1,7 +1,7 @@
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 
 type GameView = {
-  mode: string
+  currency: string
   expanded: boolean
   close: () => void
   lobby: () => void

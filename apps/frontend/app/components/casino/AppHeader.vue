@@ -10,7 +10,7 @@ const WalletModal = defineAsyncComponent(() => import('./WalletModal.vue'))
 const PlayerBalance = defineAsyncComponent(() => import('./PlayerBalance.vue'))
 
 const props = withDefaults(defineProps<{
-  gameMode?: string
+  gameCurrency?: string
   name?: string
   horizontalLogoUrl?: string | null
 }>(), {
@@ -74,7 +74,7 @@ onMounted(async () => {
 <template>
   <header
     class="sticky top-0 z-20 shrink-0 bg-slate-950/95 backdrop-blur"
-    :class="gameMode ? 'game-header' : 'border-b border-slate-800/80'"
+    :class="gameCurrency ? 'game-header' : 'border-b border-slate-800/80'"
   >
     <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
       <div class="flex min-w-0 items-center gap-2">
@@ -89,7 +89,7 @@ onMounted(async () => {
           <span v-else class="truncate">{{ props.name }}</span>
         </RouterLink>
         <span
-          v-if="isDemoModeEnabled && !gameMode"
+          v-if="isDemoModeEnabled && !gameCurrency"
           class="rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-300"
         >
           Demo Mode
@@ -99,7 +99,7 @@ onMounted(async () => {
       <div class="flex shrink-0 items-center gap-2">
         <slot />
         <template v-if="isHydrated && isAuthenticated">
-          <span v-if="gameMode" class="text-sm font-semibold text-emerald-300">{{ gameMode }}</span>
+          <span v-if="gameCurrency" class="text-sm font-semibold text-emerald-300">{{ gameCurrency }}</span>
           <div v-else class="flex items-stretch rounded-lg border border-slate-700 bg-slate-950/70">
             <PlayerBalance embedded />
             <button

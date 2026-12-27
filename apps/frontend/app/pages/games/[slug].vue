@@ -65,7 +65,7 @@ const selectedCurrencyId = ref<number | null>(null)
 type SessionType = 'demo' | 'real'
 const launching = ref<SessionType | null>(null)
 const sessionError = ref('')
-const session = ref<{ url: string, origin: string | null, mode: string } | null>(null)
+const session = ref<{ url: string, origin: string | null, mode: string, currency: string } | null>(null)
 const launchButtons = ref<HTMLElement>()
 let lastMode: SessionType = 'demo'
 const request = new AbortController()
@@ -222,7 +222,8 @@ const startSession = async (sessionType: SessionType) => {
     session.value = {
       url: redirectUrl,
       origin: gameOrigin(response.data.player_origin ?? launchOrigin),
-      mode: `${mode} · ${selected.code}`,
+      mode,
+      currency: selected.code,
     }
   } catch (error: any) {
     if (request.signal.aborted || blockFromError(error)) return

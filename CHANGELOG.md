@@ -4,6 +4,12 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.6.4 - 2026-12-27
+
+### Game page
+
+- Show only the selected currency code in the signed-in game header. The embedded game's accessible title still includes the session mode and currency.
+
 ## 0.6.3 - 2026-12-27
 
 ### Game page

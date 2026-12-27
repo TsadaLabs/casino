@@ -13,7 +13,7 @@ const game = provideGameView()
 <template>
   <div class="min-h-screen bg-slate-950 text-slate-100" :class="{ 'game-view': game, expanded: game?.expanded }">
     <div class="page-body pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
-      <AppHeader v-show="!game?.expanded" :name="casinoName" :horizontal-logo-url="horizontalLogoUrl" :game-mode="game?.mode">
+      <AppHeader v-show="!game?.expanded" :name="casinoName" :horizontal-logo-url="horizontalLogoUrl" :game-currency="game?.currency">
         <div v-if="game" class="hidden items-center md:flex">
           <button type="button" class="game-action" aria-label="Expand game" title="Expand game" @click="game.expand">
             <IconMaximize :size="20" aria-hidden="true" />
