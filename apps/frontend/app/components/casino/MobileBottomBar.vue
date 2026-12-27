@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { IconCardsFilled, IconFlameFilled, IconLayoutGridFilled, IconMenu2, IconSearch, IconX } from '@tabler/icons-vue'
+import { IconCardsFilled, IconHomeFilled, IconMaximize, IconFlameFilled, IconLayoutGridFilled, IconMenu2, IconSearch, IconX } from '@tabler/icons-vue'
 import { nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useGameView } from '~/composables/useGameView'
 import { usePlayerAuth } from '~/composables/usePlayerAuth'
 
+const game = useGameView()
 const route = useRoute()
 const router = useRouter()
 const { isAuthenticated } = usePlayerAuth()
@@ -46,9 +48,21 @@ watch(menuOpen, (open, _, onCleanup) => {
 <template>
   <nav
     aria-label="Mobile bottom navigation"
+    :class="{ playing: game }"
     class="mobile-nav pointer-events-none fixed z-40 flex items-center justify-between text-slate-100 md:hidden"
   >
-    <RouterLink to="/" class="island action" aria-label="Home">
+    <div v-if="game" class="island flex">
+      <button type="button" class="action" aria-label="Lobby" @click="game.lobby">
+        <IconHomeFilled aria-hidden="true" />
+      </button>
+      <button type="button" class="action selected" aria-label="Expand game" @click="game.expand">
+        <IconMaximize :stroke="2.25" aria-hidden="true" />
+      </button>
+      <button type="button" class="action" aria-label="Close game and return to details" @click="game.close">
+        <IconX :stroke="2.5" aria-hidden="true" />
+      </button>
+    </div>
+    <RouterLink v-else to="/" class="island action" aria-label="Home">
       <IconCardsFilled aria-hidden="true" />
     </RouterLink>
 
@@ -124,6 +138,12 @@ watch(menuOpen, (open, _, onCleanup) => {
 
 .action:is([aria-current="page"], [aria-expanded="true"], .selected, :active) svg {
   background: #344149;
+}
+
+@media (max-width: 359px) {
+  .mobile-nav.playing { left: 0.5rem; right: 0.5rem; }
+  .playing .island { padding-inline: 2px; }
+  .playing .action { width: calc((100vw - 2rem) / 7); }
 }
 
 #mobile-menu a {

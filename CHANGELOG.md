@@ -4,6 +4,15 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.6.2 - 2026-12-27
+
+### Game page
+
+- Show the full cover, supported currencies and launch controls together. When possible, the game starts with the selected wallet currency.
+- Give the embedded player more space on phones. Expand and restore the game without restarting the session. Short landscape screens open in expanded mode.
+- Show the session mode and currency in the signed-in header while the game displays the balance. Refresh the wallet when the player leaves the game.
+- This frontend update requires no database migrations.
+
 ## 0.6.1 - 2026-12-27
 
 ### Tsada RGS sandbox

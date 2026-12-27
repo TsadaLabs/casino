@@ -10,6 +10,7 @@ const WalletModal = defineAsyncComponent(() => import('./WalletModal.vue'))
 const PlayerBalance = defineAsyncComponent(() => import('./PlayerBalance.vue'))
 
 const props = withDefaults(defineProps<{
+  gameMode?: string
   name?: string
   horizontalLogoUrl?: string | null
 }>(), {
@@ -71,10 +72,13 @@ onMounted(async () => {
 </script>
 
 <template>
-  <header class="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/95 backdrop-blur">
+  <header
+    class="sticky top-0 z-20 shrink-0 bg-slate-950/95 backdrop-blur"
+    :class="gameMode ? 'game-header' : 'border-b border-slate-800/80'"
+  >
     <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-      <div class="flex items-center gap-2">
-        <RouterLink to="/" class="flex shrink-0 items-center text-lg font-bold tracking-wide text-emerald-400">
+      <div class="flex min-w-0 items-center gap-2">
+        <RouterLink to="/" class="brand flex min-w-0 items-center text-lg font-bold tracking-wide text-emerald-400">
           <span v-if="bootstrap.pending.value" class="h-7 w-28 rounded bg-slate-800" aria-label="Home" />
           <img
             v-else-if="props.horizontalLogoUrl"
@@ -82,19 +86,21 @@ onMounted(async () => {
             :alt="props.name"
             class="h-8 w-auto max-w-40 object-contain object-left sm:h-9 sm:max-w-52"
           >
-          <span v-else>{{ props.name }}</span>
+          <span v-else class="truncate">{{ props.name }}</span>
         </RouterLink>
         <span
-          v-if="isDemoModeEnabled"
+          v-if="isDemoModeEnabled && !gameMode"
           class="rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-300"
         >
           Demo Mode
         </span>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
+        <slot />
         <template v-if="isHydrated && isAuthenticated">
-          <div class="flex items-stretch rounded-lg border border-slate-700 bg-slate-950/70">
+          <span v-if="gameMode" class="text-sm font-semibold text-emerald-300">{{ gameMode }}</span>
+          <div v-else class="flex items-stretch rounded-lg border border-slate-700 bg-slate-950/70">
             <PlayerBalance embedded />
             <button
               type="button"
@@ -117,13 +123,13 @@ onMounted(async () => {
         <template v-else>
           <RouterLink
             to="/login"
-            class="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-slate-500 hover:bg-slate-900 sm:px-4 sm:text-sm"
+            class="auth-link rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-slate-500 hover:bg-slate-900 sm:px-4 sm:text-sm"
           >
             Login
           </RouterLink>
           <RouterLink
             to="/register"
-            class="rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 sm:px-4 sm:text-sm"
+            class="auth-link rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 sm:px-4 sm:text-sm"
           >
             Register
           </RouterLink>
@@ -140,3 +146,22 @@ onMounted(async () => {
     />
   </header>
 </template>
+
+<style scoped>
+.game-header > div {
+  @apply gap-2 px-3 py-2 sm:px-6 lg:px-8;
+}
+
+.game-header .auth-link {
+  @apply inline-flex min-h-11 items-center rounded-xl px-4 text-sm;
+}
+
+@media (max-width: 359px) {
+  header > div { @apply px-3; }
+  .brand { @apply text-sm tracking-normal; }
+
+  .game-header .auth-link {
+    @apply px-3;
+  }
+}
+</style>

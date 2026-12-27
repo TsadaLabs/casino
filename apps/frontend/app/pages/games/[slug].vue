@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { IconChevronLeft, IconPlayerPlayFilled } from '@tabler/icons-vue'
+import GamePlayer from '~/components/casino/GamePlayer.vue'
 import { ofetch } from 'ofetch'
 import { config } from '~/config'
 import { usePlayerAuth } from '~/composables/usePlayerAuth'
@@ -6,10 +8,10 @@ import { useCountryBlocking } from '~/composables/useCountryBlocking'
 import { usePublicData } from '~/composables/usePublicData'
 import { useSeoMeta } from '~/composables/useSeoMeta'
 import { gameImageSrcset, resolveGameImageUrl } from '~/utils/gameImage'
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePlayerWallets } from '~/composables/usePlayerWallets'
-import { gameOrigin, isGameExit, type GameSessionResponse } from '~/utils/gameExit'
+import { gameOrigin, type GameSessionResponse } from '~/utils/gameExit'
 import type { GameImage } from '~/utils/gameImage'
 
 type GameItem = {
@@ -56,23 +58,17 @@ type GameShowResponse = {
 
 const route = useRoute()
 const router = useRouter()
-const { fetchWallets } = usePlayerWallets()
-const gameFrame = ref<HTMLIFrameElement | null>(null)
-const playerOrigin = ref<string | null>(null)
+const { fetchWallets, selectedWallet } = usePlayerWallets()
 const { isAuthenticated, authHeader } = usePlayerAuth()
 const { blockFromError } = useCountryBlocking()
 const selectedCurrencyId = ref<number | null>(null)
-const isHydrated = ref(false)
-const isCreatingSession = ref(false)
+type SessionType = 'demo' | 'real'
+const launching = ref<SessionType | null>(null)
 const sessionError = ref('')
-const sessionRedirectUrl = ref<string | null>(null)
-const showIframe = ref(false)
-
-onMounted(() => {
-  isHydrated.value = true
-  window.addEventListener('message', onGameMessage)
-})
-onUnmounted(() => window.removeEventListener('message', onGameMessage))
+const session = ref<{ url: string, origin: string | null, mode: string } | null>(null)
+const launchButtons = ref<HTMLElement>()
+let lastMode: SessionType = 'demo'
+const request = new AbortController()
 
 const slug = computed(() => String(route.params.slug ?? ''))
 
@@ -136,18 +132,8 @@ const availableCurrencies = computed(() => {
   return gameData.value?.data?.currencies ?? []
 })
 
-watch(availableCurrencies, (currencies) => {
-  if (currencies.length === 0) {
-    selectedCurrencyId.value = null
-
-    return
-  }
-
-  const hasSelected = currencies.some(currency => currency.id === selectedCurrencyId.value)
-
-  if (!hasSelected) {
-    selectedCurrencyId.value = currencies[0]?.id ?? null
-  }
+watch([availableCurrencies, () => selectedWallet.value?.currency_id], ([currencies, preferred]) => {
+  selectedCurrencyId.value = currencies.find(item => item.id === preferred)?.id ?? currencies[0]?.id ?? null
 }, { immediate: true })
 
 const rgs = computed(() => gameData.value?.data?.rgs)
@@ -164,70 +150,56 @@ const gameFacts = computed(() => {
   ].filter((fact): fact is string => !!fact)
 })
 const walletMode = computed(() => !rgs.value || rgs.value.test_wallet)
-const canPlay = computed(() => {
-  return isHydrated.value && isAuthenticated.value && selectedCurrencyId.value !== null
-})
+const demoMode = computed(() => !rgs.value || rgs.value.has_demo)
+const currency = computed(() => availableCurrencies.value.find(item => item.id === selectedCurrencyId.value))
+const playLabel = computed(() => rgs.value ? 'Play with test funds' : 'Play')
 
-const canDemo = computed(() => selectedCurrencyId.value !== null)
+function endSession() {
+  if (!session.value) return
+  session.value = null
+  if (isAuthenticated.value) void fetchWallets().catch(() => undefined)
+}
 
-const resetSessionView = () => {
-  showIframe.value = false
-  sessionRedirectUrl.value = null
-  playerOrigin.value = null
+function closeToDetails() {
+  endSession()
+  nextTick(() => launchButtons.value?.querySelector<HTMLButtonElement>(`button[value="${lastMode}"]`)?.focus())
 }
 
 function exitToLobby() {
-  if (!showIframe.value) return
-  resetSessionView()
-  if (isAuthenticated.value) void fetchWallets().catch(() => undefined)
+  endSession()
   void router.replace('/')
 }
 
-function onGameMessage(event: MessageEvent) {
-  if (isGameExit(event, gameFrame.value?.contentWindow ?? null, playerOrigin.value)) exitToLobby()
-}
+onBeforeUnmount(() => {
+  request.abort()
+  endSession()
+})
 
-const startSession = async (sessionType: 'real' | 'demo') => {
-  if (!gameData.value?.data?.id || !selectedCurrencyId.value) {
+const startSession = async (sessionType: SessionType) => {
+  if (launching.value || session.value) return
+  const game = gameData.value?.data
+  const selected = currency.value
+  if (!game || !selected) {
     sessionError.value = 'Please select a currency.'
     return
   }
-
-  if (sessionType === 'real' && !isAuthenticated.value) {
-    sessionError.value = 'Please login to play with real balance.'
-    return
-  }
-
-  isCreatingSession.value = true
+  if (sessionType === 'real' && (!isAuthenticated.value || !walletMode.value)) return
+  if (sessionType === 'demo' && !demoMode.value) return
+  lastMode = sessionType
+  launching.value = sessionType
   sessionError.value = ''
 
   try {
     const device = rgs.value ? (window.matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop') : undefined
-    const isGuestDemo = sessionType === 'demo' && !isAuthenticated.value
-
-    const response = isGuestDemo
-      ? await ofetch<GameSessionResponse>('/api/public/sessions', {
-        method: 'POST',
-        baseURL: config.apiBaseUrl,
-        body: {
-          game_id: gameData.value.data.id,
-          currency_id: selectedCurrencyId.value,
-          session_type: sessionType,
-          device,
-        },
-      })
-      : await ofetch<GameSessionResponse>('/api/player/sessions', {
-        method: 'POST',
-        baseURL: config.apiBaseUrl,
-        headers: authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined,
-        body: {
-          game_id: gameData.value.data.id,
-          currency_id: selectedCurrencyId.value,
-          session_type: sessionType,
-          device,
-        },
-      })
-
+    const guest = !isAuthenticated.value
+    const response = await ofetch<GameSessionResponse>(guest ? '/api/public/sessions' : '/api/player/sessions', {
+      method: 'POST',
+      baseURL: config.apiBaseUrl,
+      signal: request.signal,
+      headers: !guest && authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined,
+      body: { game_id: game.id, currency_id: selected.id, session_type: sessionType, device },
+    })
+    if (request.signal.aborted) return
     const redirectUrl = response?.data?.redirect_url
 
     if (!redirectUrl) {
@@ -246,157 +218,128 @@ const startSession = async (sessionType: 'real' | 'demo') => {
     }
 
     // One-time launch URLs can redirect to a separate trusted player origin.
-    playerOrigin.value = gameOrigin(response.data.player_origin ?? launchOrigin)
-    sessionRedirectUrl.value = redirectUrl
-    showIframe.value = true
-  } catch (error: any) {
-    if (blockFromError(error)) {
-      return
+    const mode = sessionType === 'demo' ? 'Demo' : rgs.value ? 'Test funds' : 'Wallet'
+    session.value = {
+      url: redirectUrl,
+      origin: gameOrigin(response.data.player_origin ?? launchOrigin),
+      mode: `${mode} · ${selected.code}`,
     }
-
+  } catch (error: any) {
+    if (request.signal.aborted || blockFromError(error)) return
     sessionError.value = error?.data?.message ?? 'Failed to create game session.'
-    console.error(error)
   } finally {
-    isCreatingSession.value = false
+    launching.value = null
   }
 }
-
-watch(slug, () => {
-  resetSessionView()
-  sessionError.value = ''
-})
 </script>
 
 <template>
-  <main class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
-    <section
-      v-if="showIframe"
-      class="rounded-xl border border-slate-800 bg-slate-900"
-    >
-      <div class="h-[calc(100vh-11rem)] w-full bg-slate-950">
-        <iframe
-          v-if="sessionRedirectUrl"
-          ref="gameFrame"
-          :src="sessionRedirectUrl"
-          class="h-full w-full border-0"
-          title="Game iframe"
-          loading="eager"
-          :allow="playerOrigin ? 'fullscreen ' + playerOrigin : 'fullscreen'"
-          referrerpolicy="no-referrer"
-        />
-
-        <div v-else class="flex h-full items-center justify-center text-sm text-slate-400">
-          Redirect URL is missing.
-        </div>
-      </div>
-
-      <footer class="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-3">
-        <button type="button" class="rounded-md px-2 py-2 text-sm font-semibold text-slate-100 hover:bg-slate-800" @click="exitToLobby">
-          ← Lobby
-        </button>
-        <button
-          type="button"
-          class="rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
-          @click="resetSessionView"
+  <GamePlayer
+    v-if="session"
+    v-bind="session"
+    :name="gameData?.data.name ?? 'Game'"
+    @lobby="exitToLobby"
+    @close="closeToDetails"
+  />
+  <main v-else class="details mx-auto w-full max-w-6xl px-3 pb-6 sm:px-6 lg:py-8">
+    <RouterLink to="/" class="inline-flex min-h-11 items-center gap-1 pr-3 text-sm font-medium text-slate-300 hover:text-white">
+      <IconChevronLeft :size="18" aria-hidden="true" />
+      Lobby
+    </RouterLink>
+    <p v-if="error" role="alert" class="py-6 text-rose-300">Game not found</p>
+    <p v-else-if="pending" role="status" class="py-6 text-slate-400">Loading game…</p>
+    <section v-else-if="gameData" class="grid items-center gap-5 md:mt-4 md:grid-cols-[1.4fr_1fr] md:gap-8 lg:gap-12">
+      <div v-if="gameImageUrl" class="cover relative isolate overflow-hidden rounded-xl bg-slate-900">
+        <img :src="gameImageUrl" alt="" class="absolute inset-0 -z-10 h-full w-full object-cover opacity-40 blur-xl">
+        <img
+          :src="gameImageUrl"
+          :srcset="gameImageResponsiveSrcset"
+          sizes="(max-width: 767px) 100vw, 55vw"
+          alt=""
+          class="mx-auto max-h-[34svh] w-full object-contain md:max-h-[65vh]"
+          fetchpriority="high"
         >
-          Back to game
-        </button>
-      </footer>
-    </section>
+      </div>
+      <div class="info min-w-0 px-1 md:px-0" :class="{ 'md:col-span-2 md:mx-auto md:w-full md:max-w-md': !gameImageUrl }">
+        <h1 class="break-words text-2xl font-bold leading-tight tracking-tight text-white lg:text-4xl">{{ gameData.data.name }}</h1>
+        <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
+          <RouterLink v-if="gameData.data.publisher" :to="'/publishers/' + gameData.data.publisher.slug" class="font-medium text-emerald-300 hover:underline">
+            {{ gameData.data.publisher.name }}
+          </RouterLink>
+          <span v-for="fact in gameFacts" :key="fact" class="border-l border-slate-700 pl-3 first:border-0 first:pl-0 first-letter:uppercase">{{ fact }}</span>
+        </div>
 
-    <template v-else>
-    <div v-if="error" class="rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200">
-      Game not found
-    </div>
-
-    <div v-else-if="pending" class="text-sm text-slate-400">Loading game...</div>
-
-    <div v-else>
-      <section class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-          <div class="mx-auto w-full max-w-md aspect-[2/3] overflow-hidden rounded-lg bg-gradient-to-br from-slate-700 to-slate-800">
-            <img
-              v-if="gameImageUrl"
-              :src="gameImageUrl"
-              :srcset="gameImageResponsiveSrcset"
-              sizes="(max-width: 1023px) 100vw, 50vw"
-              :alt="gameData?.data.name"
-              class="h-full w-full object-cover"
-              loading="eager"
-              fetchpriority="high"
-              decoding="async"
-            >
-          </div>
-
-          <div>
-            <h1 class="text-2xl font-bold leading-tight text-white sm:text-3xl">
-              {{ gameData?.data?.name ?? 'Game' }}
-            </h1>
-            <p class="mt-2 text-sm text-slate-400">
-              {{ gameData?.data?.publisher?.name ?? 'Unknown' }}
-            </p>
-
-            <ul v-if="gameFacts.length" class="mt-3 flex flex-wrap gap-2 text-xs text-slate-200">
-              <li v-for="fact in gameFacts" :key="fact" class="rounded-md bg-slate-800 px-2 py-1 first-letter:uppercase">{{ fact }}</li>
-            </ul>
-
-            <div class="mt-4">
-              <label for="currency" class="mb-1 block text-sm text-slate-300">Currency</label>
-              <select
-                id="currency"
-                v-model="selectedCurrencyId"
-                :disabled="availableCurrencies.length === 0"
-                class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 outline-none transition focus:border-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <option v-if="availableCurrencies.length === 0" :value="null">No currencies available</option>
-                <option
-                  v-for="currency in availableCurrencies"
-                  :key="currency.id"
-                  :value="currency.id"
-                >
-                  {{ currency.code }} - {{ currency.name }}
-                </option>
+        <div v-if="walletMode || demoMode" class="options mt-5 border-t border-slate-800 pt-4">
+          <div class="flex items-center justify-between gap-3 text-sm">
+            <template v-if="availableCurrencies.length > 1">
+              <label for="currency" class="text-slate-300">Currency</label>
+              <select id="currency" v-model="selectedCurrencyId" :disabled="!!launching" class="min-h-11 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 text-base">
+                <option v-for="item in availableCurrencies" :key="item.id" :value="item.id">{{ item.code }} · {{ item.name }}</option>
               </select>
-            </div>
+            </template>
+            <template v-else-if="currency">
+              <span class="text-slate-400">Currency</span>
+              <span class="text-right font-medium">{{ currency.name }} ({{ currency.code }})</span>
+            </template>
+            <span v-else class="text-slate-300">No currencies available</span>
+          </div>
+          <div ref="launchButtons" class="launches mt-4 flex flex-wrap gap-3" :aria-busy="!!launching">
+            <button
+              v-if="walletMode && isAuthenticated"
+              value="real"
+              class="launch primary flex-auto"
+              type="button"
+              :disabled="!currency || !!launching"
+              @click="startSession('real')"
+            >
+              <IconPlayerPlayFilled :size="18" aria-hidden="true" />
+              {{ launching === 'real' ? 'Starting…' : playLabel }}
+            </button>
+            <button
+              v-if="demoMode"
+              value="demo"
+              class="launch flex-auto"
+              :class="walletMode && isAuthenticated ? 'secondary' : 'primary'"
+              type="button"
+              :disabled="!currency || !!launching"
+              @click="startSession('demo')"
+            >
+              <IconPlayerPlayFilled v-if="!walletMode || !isAuthenticated" :size="18" aria-hidden="true" />
+              {{ launching === 'demo' ? 'Starting…' : 'Demo' }}
+            </button>
+            <RouterLink v-if="walletMode && !isAuthenticated" to="/register" class="launch flex-auto" :class="demoMode ? 'secondary' : 'primary'">
+              Register
+            </RouterLink>
           </div>
         </div>
-      </section>
-
-      <div class="mt-4 flex w-full flex-col gap-3 sm:flex-row">
-        <button
-          v-if="walletMode && isHydrated && isAuthenticated"
-          type="button"
-          :disabled="!canPlay || isCreatingSession"
-          class="w-full rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
-          :class="{ 'cursor-not-allowed opacity-60 hover:bg-emerald-500': !canPlay || isCreatingSession }"
-          @click="startSession('real')"
-        >
-          {{ isCreatingSession ? 'Starting...' : rgs ? 'Play with test funds' : 'Play' }}
-        </button>
-        <RouterLink
-          v-else-if="walletMode"
-          to="/register"
-          class="w-full rounded-lg bg-emerald-500 px-5 py-3 text-center text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
-        >
-          Register
-        </RouterLink>
-        <button
-          v-if="!rgs || rgs.has_demo"
-          type="button"
-          :disabled="!canDemo || isCreatingSession"
-          class="w-full rounded-lg border border-slate-700 bg-slate-800 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
-          :class="{ 'cursor-not-allowed opacity-60 hover:bg-slate-800 hover:border-slate-700': !canDemo || isCreatingSession }"
-          @click="startSession('demo')"
-        >
-          Demo
-        </button>
+        <p v-else class="mt-4 text-sm text-slate-300">This game is temporarily unavailable.</p>
+        <p v-if="sessionError" role="alert" class="mt-3 text-sm text-rose-300">{{ sessionError }}</p>
       </div>
-
-      <p v-if="rgs && !rgs.has_demo && !walletMode" class="mt-3 text-sm text-slate-400">This game is temporarily unavailable.</p>
-      <p v-if="sessionError" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
-        {{ sessionError }}
-      </p>
-    </div>
-    </template>
+    </section>
   </main>
 </template>
+
+<style scoped>
+.launch {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+.primary { @apply bg-emerald-400 text-slate-950 hover:bg-emerald-300; }
+.secondary { @apply bg-slate-800 text-white hover:bg-slate-700; }
+
+@media (max-width: 359px) {
+  .launches { gap: 0.5rem; }
+  .launch { padding-inline: 0.75rem; }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .details { padding-block: 0; }
+  .details section { grid-template-columns: minmax(0, 1fr) minmax(17rem, 1.15fr); margin: 0; gap: 1rem; }
+  .details .info:only-child { grid-column: span 2; }
+  .cover img:last-child { max-height: 48svh; }
+  .info h1 { font-size: 1.25rem; }
+  .options, .launches { margin-top: 0.5rem; }
+  .options { padding-top: 0.5rem; }
+  .launch { padding-inline: 0.75rem; }
+}
+</style>
