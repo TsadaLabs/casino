@@ -203,7 +203,9 @@ try {
     await dashboard.goto(admin + '/providers', { waitUntil: 'networkidle' })
     const providers = dashboard.getByRole('main')
     await providers.getByText('0 of 8 enabled', { exact: true }).waitFor({ timeout: 10000 })
-    const cards = providers.getByRole('link')
+    const rgs = providers.getByRole('link', { name: 'Tsada RGS catalog', exact: true })
+    assert.equal(await rgs.getAttribute('href'), '/providers/tsada-rgs')
+    const cards = providers.getByRole('listitem').getByRole('link')
     assert.equal(await cards.count(), 8)
     assert.equal(await cards.getByText('Disabled', { exact: true }).count(), 8)
     for (const [group, names] of Object.entries({
@@ -220,6 +222,9 @@ try {
       }
     }
     console.log('PASS admin shows all eight disabled provider cards by type')
+    await rgs.click()
+    await dashboard.getByRole('heading', { name: 'Sandbox connection required' }).waitFor({ timeout: 8000 })
+    await dashboard.getByRole('link', { name: '← Providers', exact: true }).click()
     await cards.filter({ hasText: 'GamingDBX' }).click()
     const saveProvider = dashboard.getByRole('button', { name: 'Save provider' })
     const testProvider = dashboard.getByRole('button', { name: 'Test connection' })

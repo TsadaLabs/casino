@@ -4,13 +4,13 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
-## 0.6.0 - 2026-12-27
+## 0.6.1 - 2026-12-27
 
 ### Tsada RGS sandbox
 
 - Connect a test operator through the signed iGSP profile. Import studios and games as drafts, publish selected titles and pause them from the provider dashboard.
 - Support demo sessions, synthetic wallet play, round history and return to the lobby from the embedded player. Slotegrator also preserves insufficient-funds refusals across retries.
-- The additive main database migration 010 stores RGS mappings, sessions and wallet receipts. The adapter is off by default. To enable it, update the host operator from this tag and follow the [sandbox setup guide](https://github.com/TsadaLabs/casino/blob/v0.6.0/docs/igsp.md). Use test funds only.
+- The additive main database migration 010 stores RGS mappings, sessions and wallet receipts. The adapter is off by default. To enable it, update the host operator from this tag and follow the [sandbox setup guide](https://github.com/TsadaLabs/casino/blob/v0.6.1/docs/igsp.md). Use test funds only.
 
 ## 0.5.2 - 2026-12-22
 
