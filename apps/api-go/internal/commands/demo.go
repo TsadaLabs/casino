@@ -109,6 +109,13 @@ func (s apiService) launchProvider(ctx context.Context, uuid string, id int64, i
 
 func (s apiService) finish(ctx context.Context, id int64, in launchRequest, out result) (string, error) {
 	var incident string
+	provider := in.provider
+	redirect := out.redirect
+	if provider == "" {
+		provider = "slotegrator"
+	} else if provider == rgsSlug {
+		redirect = ""
+	}
 	err := pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error {
 		status := "success"
 		events := []string{"game.launch.success"}
@@ -126,14 +133,14 @@ func (s apiService) finish(ctx context.Context, id int64, in launchRequest, out 
 				return err
 			}
 			details["incident_id"] = incident
-			details["provider"] = "slotegrator"
+			details["provider"] = provider
 			details["error_code"] = out.code
 			details["currency_code"] = currency
 			details["user_id"] = in.user
 		}
 		var updatedID int64
 		if err := tx.QueryRow(ctx, `UPDATE game_sessions SET status=$2::varchar,redirect_url=$3,error_code=NULLIF($4,''),
-      failed_at=CASE WHEN $2::varchar='failed' THEN now() END,updated_at=now() WHERE id=$1 AND status='pending' RETURNING id`, id, status, out.redirect, out.code).Scan(&updatedID); err != nil {
+      failed_at=CASE WHEN $2::varchar='failed' THEN now() END,updated_at=now() WHERE id=$1 AND status='pending' RETURNING id`, id, status, redirect, out.code).Scan(&updatedID); err != nil {
 			return err
 		}
 		for _, kind := range events {
@@ -146,8 +153,8 @@ func (s apiService) finish(ctx context.Context, id int64, in launchRequest, out 
 			}
 			var eventID int64
 			err = tx.QueryRow(ctx, `INSERT INTO events(event_id,event_type,timestamp,event_details,incident_id,error_code,provider_name,source,created_at,updated_at,user_id)
-     VALUES(gen_random_uuid(),$1,now(),$2::json,NULLIF($3,''),NULLIF($4,''),'slotegrator',$5,now(),now(),$6) RETURNING id`,
-				kind, string(data), incident, out.code, source, in.user).Scan(&eventID)
+     VALUES(gen_random_uuid(),$1,now(),$2::json,NULLIF($3,''),NULLIF($4,''),$7,$5,now(),now(),$6) RETURNING id`,
+				kind, string(data), incident, out.code, source, in.user, provider).Scan(&eventID)
 			if err != nil {
 				return err
 			}

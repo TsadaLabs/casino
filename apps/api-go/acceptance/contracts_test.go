@@ -131,7 +131,7 @@ func TestRouteContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := commands.Options{TrackingToken: strings.Repeat("t", 32), PublicAPI: "https://api.example.test", PlayerOrigin: "https://player.example.test", ProviderCipher: key, SlotURL: "https://slots.example.test/api/v1"}
-	readapi.RegisterWithProviders(&s.m, contractDB(t, "reader", "main"), contractDB(t, "reader", "slots"), opts.ProviderDefaults())
+	readapi.RegisterWithProviders(&s.m, contractDB(t, "reader", "main"), contractDB(t, "reader", "slots"), opts.ProviderDefaults(), "", false)
 	commands.Register(&s.m, s.db, contractDB(t, "writer", "slots"), opts)
 	s.admin = s.session(t, "admin")
 	s.player = s.session(t, "player")
@@ -205,6 +205,7 @@ func TestRouteContracts(t *testing.T) {
 		}
 	})
 	s.regressions(t)
+	t.Run("iGSP", s.testRGS)
 }
 func (s *suite) domain(t *testing.T) {
 	t.Run("tag upsert and restore", func(t *testing.T) {

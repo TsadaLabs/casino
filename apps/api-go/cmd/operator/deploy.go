@@ -24,6 +24,7 @@ const overlay = `services:
     volumes: ["./bridge:/run/casino:ro"]
     environment:
       CASINO_UPDATE_OWNER:
+      CASINO_IGSP_FILE:
       CASINO_PROVIDER_MASTER_KEY:
   casino-worker:
     environment:

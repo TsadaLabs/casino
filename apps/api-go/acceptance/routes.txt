@@ -67,6 +67,7 @@ GET /api/admin/providers/slotegrator/tags admin
 GET /api/admin/providers/slotegrator/tags/sync-runs admin
 GET /api/admin/providers/slotegrator/tags/sync-runs/{run} admin
 GET /api/admin/providers/slotegrator/validation admin
+GET /api/admin/providers/tsada-rgs admin
 GET /api/admin/providers/{provider} admin
 GET /api/admin/publishers admin
 GET /api/admin/publishers/{publisher} admin
@@ -170,6 +171,10 @@ POST /api/admin/providers/slotegrator/sync-runs/{run}/cancel admin
 POST /api/admin/providers/slotegrator/tags/sync-runs admin
 POST /api/admin/providers/slotegrator/tags/sync-runs/{run}/cancel admin
 POST /api/admin/providers/slotegrator/validation admin
+POST /api/admin/providers/tsada-rgs/pause admin
+POST /api/admin/providers/tsada-rgs/publish admin
+POST /api/admin/providers/tsada-rgs/sync admin
+POST /api/admin/providers/tsada-rgs/test admin
 POST /api/admin/publishers admin
 POST /api/admin/ranks admin
 POST /api/admin/register public

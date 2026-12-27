@@ -9,9 +9,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"open-casino/api-go/internal/access"
+	"open-casino/api-go/internal/igsp"
 )
 
 type Options struct {
+	RGS                                           *igsp.Client
 	ProviderCipher                                cipher.AEAD
 	ProviderTimeout                               time.Duration
 	ResendKey                                     string
@@ -31,6 +33,7 @@ type deliveryContext struct{}
 func Register(mux *routeMux, main, slots *pgxpool.Pool, options Options) {
 	s := apiService{main: main, slots: slots, runtime: &options}
 	s.registerLocal(mux)
+	s.registerIGSP(mux)
 	mux.HandleFunc("GET /ops/jobs", s.queueStatus)
 	s.registerSyncCommands(mux)
 	s.registerSlotTools(mux)

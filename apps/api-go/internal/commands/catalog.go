@@ -114,6 +114,20 @@ func (s apiService) catalogMutation(w http.ResponseWriter, r *http.Request, res 
 				return err
 			}
 		}
+		if res.table == "games" && !create {
+			var publish, used bool
+			if err := tx.QueryRow(ctx, `SELECT NOT g.is_active,EXISTS(SELECT FROM igsp_sessions x WHERE x.operator=i.operator AND x.game=i.external_id)
+ FROM igsp_games i JOIN games g ON g.id=i.game_id WHERE i.game_id=$1`, id).Scan(&publish, &used); err == nil {
+				if used && r.Method == "DELETE" {
+					return badCommand(409, "This game has Tsada RGS sessions. Pause it in the provider catalog.")
+				}
+				if enabled, _ := in["is_active"].(bool); publish && enabled {
+					return badCommand(409, "Publish this game in the Tsada RGS catalog.")
+				}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		if res.table == "providers" && r.Method == "DELETE" {
 			if err := checkLocalProvider(ctx, tx, id); err != nil {
 				return err

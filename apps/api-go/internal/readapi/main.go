@@ -14,9 +14,11 @@ import (
 type routeMux = routeaudit.Mux
 
 type catalog struct {
-	providers catalogsql.ProviderDefaults
-	db, slots *pgxpool.Pool
-	cache     *bootstrapCache
+	providers   catalogsql.ProviderDefaults
+	rgsOperator string
+	testWallet  bool
+	db, slots   *pgxpool.Pool
+	cache       *bootstrapCache
 }
 
 func respond(w http.ResponseWriter, status int, value any) {
@@ -49,18 +51,24 @@ func (api catalog) languages(w http.ResponseWriter, r *http.Request) {
 }
 
 func Register(mux *routeMux, db, slots *pgxpool.Pool) {
-	RegisterWithProviders(mux, db, slots, nil)
+	RegisterWithProviders(mux, db, slots, nil, "", false)
 }
 
-func RegisterWithProviders(mux *routeMux, db, slots *pgxpool.Pool, providers catalogsql.ProviderDefaults) {
-	api := catalog{db: db, slots: slots, cache: &bootstrapCache{}, providers: providers}
+func RegisterWithProviders(mux *routeMux, db, slots *pgxpool.Pool, providers catalogsql.ProviderDefaults, operator string, testWallet bool) {
+	api := catalog{db: db, slots: slots, cache: &bootstrapCache{}, providers: providers, rgsOperator: operator, testWallet: testWallet}
 	api.register(mux)
 }
 
 func (api catalog) register(mux *routeMux) {
 	mux.HandleFunc("GET /api/public/languages", api.languages)
 	mux.HandleFunc("GET /api/public/games", api.games)
-	mux.HandleFunc("GET /api/public/games/{slug}", api.show("Game", "SELECT "+gameFields+gameCategories+gameTables+" AND g.slug=$1"))
+	mux.HandleFunc("GET /api/public/games/{slug}", api.show("Game", "SELECT "+gameFields+gameCategories+`, (SELECT json_build_object(
+ 'has_demo', i.operator=$2 AND i.available AND pr.is_active AND (i.card->>'has_demo')::boolean,
+ 'rtp',i.card->>'rtp','volatility',i.card->>'volatility','has_bonus_buy',i.card->'has_bonus_buy',
+ 'has_freespins',i.card->'has_freespins','has_jackpot',i.card->'has_jackpot',
+ 'max_win_multiplier',i.card->>'max_win_multiplier','languages',i.card->'languages',
+ 'test_wallet', i.operator=$2 AND i.available AND pr.is_active AND $3::boolean)
+ FROM igsp_games i JOIN providers pr ON pr.id=i.provider_id WHERE i.game_id=g.id) AS rgs`+gameTables+" AND g.slug=$1", api.rgsOperator, api.testWallet))
 	mux.HandleFunc("GET /api/public/home", api.home)
 	api.registerCollections(mux)
 	api.registerPublic(mux)

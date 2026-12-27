@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"open-casino/api-go/internal/igsp"
 	"strings"
 )
 
@@ -16,6 +17,15 @@ func permitted(mode string, r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
+	case "/igsp/v1/wallet":
+		raw, e := io.ReadAll(io.LimitReader(r.Body, 8193))
+		r.Body.Close()
+		if e != nil || len(raw) > 8192 {
+			return false
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		q, _, ok := igsp.Parse(bytes.NewReader(raw))
+		return ok && q.Action != "bet"
 	case "/api/hooks/cpay":
 		return true
 	case "/api/hooks/slotegrator":

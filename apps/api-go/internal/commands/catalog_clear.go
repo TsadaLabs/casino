@@ -2,6 +2,7 @@ package commands
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -35,6 +36,13 @@ func (s apiService) clearCatalog(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, "LOCK TABLE media_objects IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 			return err
 		}
+		var used bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM igsp_sessions)").Scan(&used); err != nil {
+			return err
+		}
+		if used {
+			return badCommand(409, "The catalog contains Tsada RGS session history. Pause the games in the provider catalog.")
+		}
 		for _, step := range []struct{ name, query string }{
 			{"deleted_images", `DELETE FROM images WHERE imageable_type='App\Models\Game'`},
 			{"deleted_games", "DELETE FROM games"},
@@ -51,6 +59,11 @@ func (s apiService) clearCatalog(w http.ResponseWriter, r *http.Request) {
 		return err
 
 	})
+	var conflict *catalogError
+	if errors.As(err, &conflict) {
+		send(w, conflict.status, conflict.body)
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return

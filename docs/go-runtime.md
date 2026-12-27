@@ -141,3 +141,7 @@ Migration `main_009.sql` adds source ownership metadata and widens type and logo
 ## Verification boundaries
 
 Local checks use synthetic transactions and disposable infrastructure. Live provider acceptance, operational compliance, off-host backups and an end-to-end update between two published signed Go releases require separate verification. The [journal](go-migration-log.md) records tested scenarios. Load comparison and historical imports are excluded.
+
+## Optional Tsada RGS sandbox
+
+The API accepts an optional `CASINO_IGSP_FILE` path. See [server setup, catalog publication and recovery](igsp.md) before enabling the test connection.

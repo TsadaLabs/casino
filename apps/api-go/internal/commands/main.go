@@ -28,6 +28,7 @@ type apiService struct {
 type fields map[string]any
 
 type launchRequest struct {
+	provider    string
 	user        *int64
 	email       *string
 	currency    string
@@ -155,6 +156,15 @@ func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 	var active bool
 	if err = s.main.QueryRow(ctx, "SELECT is_active FROM games WHERE id=$1", in.GameID).Scan(&active); err != nil || !active {
 		send(w, 404, fields{"message": "Game unavailable."})
+		return
+	}
+	var rgs bool
+	if err = s.main.QueryRow(ctx, `SELECT EXISTS(SELECT FROM igsp_games WHERE game_id=$1) OR EXISTS(SELECT FROM games g JOIN providers p ON p.id=g.provider_id WHERE g.id=$1 AND p.slug='tsada-rgs')`, in.GameID).Scan(&rgs); err != nil {
+		fail(w, err)
+		return
+	}
+	if rgs {
+		s.launchRGS(w, r, in)
 		return
 	}
 	key, err := s.slotKey(ctx)

@@ -27,9 +27,9 @@ func queryPool(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any)
 	return pgx.CollectRows(rows, pgx.RowToMap)
 }
 
-func (api catalog) show(model, sql string) http.HandlerFunc {
+func (api catalog) show(model, sql string, extra ...any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		rows, err := api.query(r.Context(), sql, r.PathValue("slug"))
+		rows, err := api.query(r.Context(), sql, append([]any{r.PathValue("slug")}, extra...)...)
 		if err != nil {
 			failure(w, err)
 			return

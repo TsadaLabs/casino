@@ -66,7 +66,7 @@ func (p Posting) direction() (string, error) {
 		return "", ErrInvalid
 	}
 	switch {
-	case p.WalletType == "funds" && (p.Scope == "cash" || p.Scope == "adjustment" || (p.Scope == "game" && strings.HasPrefix(p.Key, "slotegrator:"))):
+	case p.WalletType == "funds" && (p.Scope == "cash" || p.Scope == "adjustment" || (p.Scope == "game" && (strings.HasPrefix(p.Key, "slotegrator:") || strings.HasPrefix(p.Key, "igsp:")))):
 		if p.Kind == "deposit" {
 			return "credit", nil
 		}

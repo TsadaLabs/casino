@@ -17,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"open-casino/api-go/internal/commands"
 	"open-casino/api-go/internal/dbjson"
+	"open-casino/api-go/internal/igsp"
 	"open-casino/api-go/internal/readapi"
 	"open-casino/api-go/internal/routeaudit"
 	"open-casino/api-go/internal/schema"
@@ -261,6 +262,16 @@ func Run(ctx context.Context, mode string) error {
 			oauth[provider] = commands.OAuthClient{ID: os.Getenv(prefix + "_CLIENT_ID"), Secret: os.Getenv(prefix + "_CLIENT_SECRET")}
 		}
 		options := a.feeds
+		options.RGS, err = igsp.Load(os.Getenv("CASINO_IGSP_FILE"))
+		if err != nil {
+			return &failure{"Tsada RGS configuration", err}
+		}
+		if options.RGS != nil {
+			if options.RGS.TestWallet && (options.Withdrawals || options.PaymentURL != "") {
+				return &failure{"Tsada RGS test wallet requires isolated test funds", nil}
+			}
+			go commands.ReconcileRGS(ctx, a.main, options.RGS)
+		}
 		options.PublicAPI, options.PlayerOrigin, options.OAuth = public, player, oauth
 		options.Version = os.Getenv("CASINO_VERSION")
 		options.UpdateOwner = os.Getenv("CASINO_UPDATE_OWNER")
@@ -270,7 +281,11 @@ func Run(ctx context.Context, mode string) error {
 		options.SandboxDeposits = os.Getenv("CASINO_SANDBOX_DEPOSITS") == "enabled" && !options.Withdrawals && options.PaymentURL == "" && options.SlotURL == ""
 		options.TrackingToken = os.Getenv("CASINO_TRACKING_TOKEN")
 		options.Authorize, options.SendCode = a.authorize, sendCode
-		readapi.RegisterWithProviders(mux, a.reader, a.slotReader, options.ProviderDefaults())
+		var operator string
+		if options.RGS != nil {
+			operator = options.RGS.Operator
+		}
+		readapi.RegisterWithProviders(mux, a.reader, a.slotReader, options.ProviderDefaults(), operator, options.RGS != nil && options.RGS.TestWallet)
 		commands.Register(mux, a.main, a.slots, options)
 	} else {
 		mux.HandleFunc("GET /app/{key}", a.websocket(ctx))

@@ -26,7 +26,7 @@ func checkLocalProvider(ctx context.Context, tx pgx.Tx, id int64) error {
 	if err := tx.QueryRow(ctx, "SELECT slug,EXISTS(SELECT 1 FROM provider_credentials WHERE provider_id=$1) FROM providers WHERE id=$1", id).Scan(&slug, &locked); err != nil {
 		return err
 	}
-	if locked || integrations[slug].section != "" {
+	if locked || slug == rgsSlug || integrations[slug].section != "" {
 		return badCommand(409, "This provider is managed. Disable it instead of deleting it.")
 	}
 	return nil
@@ -132,7 +132,7 @@ func providerPatch(ctx context.Context, tx pgx.Tx, id int64, in fields) (fields,
 			slug = previous
 		}
 		spec, managed := integrations[previous]
-		if slug != previous && (managed || integrations[slug].section != "") {
+		if slug != previous && (managed || slug == rgsSlug || integrations[slug].section != "") {
 			return nil, validationError("slug", "Built-in provider identifiers cannot be changed.")
 		}
 		if managed {
@@ -150,7 +150,7 @@ func providerPatch(ctx context.Context, tx pgx.Tx, id int64, in fields) (fields,
 		if err := checkLocalProvider(ctx, tx, id); err != nil {
 			return nil, err
 		}
-	} else if integrations[slug].section != "" {
+	} else if slug == rgsSlug || integrations[slug].section != "" {
 		return nil, validationError("slug", "Use the installed provider to configure this integration.")
 	}
 	if value, present := in["config"]; present {

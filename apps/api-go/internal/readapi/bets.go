@@ -58,8 +58,25 @@ func (api catalog) sendBet(w http.ResponseWriter, r *http.Request, bet map[strin
 	if !ok {
 		return
 	}
+	db := api.slots
+	var rgs bool
+	if err := api.db.QueryRow(r.Context(), "SELECT EXISTS(SELECT FROM igsp_receipts WHERE bet_id=$1)", q.args[0]).Scan(&rgs); err != nil {
+		failure(w, err)
+		return
+	}
+	if rgs {
+		db = api.db
+		q.sql = historyID + `h.action,h.external_id AS provider_transaction_id,h.original AS bet_transaction_id,h.request->>'type' AS transaction_type,
+ 'processed' AS status,h.amount_minor,h.request->>'amount' AS raw_amount,b.player_id::text AS player_id,h.request->>'currency' AS currency_code,
+ h.request->>'game_id' AS game_uuid,h.session_id::text,h.round_id,
+ to_char(h.created_at,` + historyDate + `) AS processed_at,to_char(h.created_at,` + historyDate + `) AS updated_at
+ FROM igsp_receipts h JOIN bets b ON b.id=h.bet_id WHERE h.bet_id=$1`
+		if len(q.args) > 1 {
+			q.sql += " AND b.player_id::text=$2"
+		}
+	}
 	q.paginate(p)
-	rows, err := api.slots.Query(r.Context(), q.sql, q.args...)
+	rows, err := db.Query(r.Context(), q.sql, q.args...)
 	if err != nil {
 		failure(w, err)
 		return

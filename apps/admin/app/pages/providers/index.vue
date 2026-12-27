@@ -89,11 +89,16 @@ onMounted(loadProviders)
 
 <template>
   <section class="@container space-y-3 [@media(min-height:800px)]:space-y-6">
-    <header>
-      <h1 class="text-2xl font-bold tracking-tight text-white">Providers</h1>
-      <p v-if="!isLoading && !errorMessage && providers.length" class="mt-1 text-sm text-zinc-400">
-        {{ enabledCount }} of {{ providers.length }} enabled
-      </p>
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white">Providers</h1>
+        <p v-if="!isLoading && !errorMessage && providers.length" class="mt-1 text-sm text-zinc-400">
+          {{ enabledCount }} of {{ providers.length }} enabled
+        </p>
+      </div>
+      <NuxtLink to="/providers/tsada-rgs" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm font-medium text-amber-400 hover:border-amber-500">
+        Tsada RGS catalog
+      </NuxtLink>
     </header>
 
     <p v-if="isLoading" role="status" class="text-sm text-zinc-400">Loading providers…</p>
@@ -120,7 +125,7 @@ onMounted(loadProviders)
         <ul class="grid gap-4" :class="{ '@3xl:grid-cols-2': group.items.length > 1 }">
           <li v-for="provider in group.items" :key="provider.id" class="@container min-w-0">
             <NuxtLink
-              :to="`/providers/${provider.id}`"
+              :to="provider.slug === 'tsada-rgs' ? '/providers/tsada-rgs' : `/providers/${provider.id}`"
               class="group grid h-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 transition-colors hover:border-amber-500/50 hover:bg-zinc-800/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 @sm:grid-cols-[auto_1fr_auto_auto] @md:gap-x-4 @md:px-5 [@media(min-height:800px)]:py-5"
             >
               <img

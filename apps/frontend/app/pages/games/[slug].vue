@@ -13,6 +13,16 @@ import { gameOrigin, isGameExit, type GameSessionResponse } from '~/utils/gameEx
 import type { GameImage } from '~/utils/gameImage'
 
 type GameItem = {
+  rgs?: {
+    has_demo: boolean
+    test_wallet: boolean
+    rtp?: string | null
+    volatility?: string | null
+    has_bonus_buy?: boolean | null
+    has_freespins?: boolean | null
+    has_jackpot?: boolean | null
+    max_win_multiplier?: string | null
+  } | null
   id: number
   publisher_id: number
   name: string
@@ -140,6 +150,20 @@ watch(availableCurrencies, (currencies) => {
   }
 }, { immediate: true })
 
+const rgs = computed(() => gameData.value?.data?.rgs)
+const gameFacts = computed(() => {
+  const card = rgs.value
+  if (!card) return []
+  return [
+    card.rtp && Number.isFinite(Number(card.rtp)) && `${+(Number(card.rtp) * 100).toFixed(2)}% RTP`,
+    card.volatility && `${card.volatility.replace('_', ' ')} volatility`,
+    card.max_win_multiplier && `Max win ×${card.max_win_multiplier}`,
+    card.has_bonus_buy && 'Bonus buy',
+    card.has_freespins && 'Free spins',
+    card.has_jackpot && 'Jackpot',
+  ].filter((fact): fact is string => !!fact)
+})
+const walletMode = computed(() => !rgs.value || rgs.value.test_wallet)
 const canPlay = computed(() => {
   return isHydrated.value && isAuthenticated.value && selectedCurrencyId.value !== null
 })
@@ -178,6 +202,7 @@ const startSession = async (sessionType: 'real' | 'demo') => {
   sessionError.value = ''
 
   try {
+    const device = rgs.value ? (window.matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop') : undefined
     const isGuestDemo = sessionType === 'demo' && !isAuthenticated.value
 
     const response = isGuestDemo
@@ -188,6 +213,7 @@ const startSession = async (sessionType: 'real' | 'demo') => {
           game_id: gameData.value.data.id,
           currency_id: selectedCurrencyId.value,
           session_type: sessionType,
+          device,
         },
       })
       : await ofetch<GameSessionResponse>('/api/player/sessions', {
@@ -198,6 +224,7 @@ const startSession = async (sessionType: 'real' | 'demo') => {
           game_id: gameData.value.data.id,
           currency_id: selectedCurrencyId.value,
           session_type: sessionType,
+          device,
         },
       })
 
@@ -309,6 +336,10 @@ watch(slug, () => {
               {{ gameData?.data?.publisher?.name ?? 'Unknown' }}
             </p>
 
+            <ul v-if="gameFacts.length" class="mt-3 flex flex-wrap gap-2 text-xs text-slate-200">
+              <li v-for="fact in gameFacts" :key="fact" class="rounded-md bg-slate-800 px-2 py-1 first-letter:uppercase">{{ fact }}</li>
+            </ul>
+
             <div class="mt-4">
               <label for="currency" class="mb-1 block text-sm text-slate-300">Currency</label>
               <select
@@ -333,23 +364,24 @@ watch(slug, () => {
 
       <div class="mt-4 flex w-full flex-col gap-3 sm:flex-row">
         <button
-          v-if="isHydrated && isAuthenticated"
+          v-if="walletMode && isHydrated && isAuthenticated"
           type="button"
           :disabled="!canPlay || isCreatingSession"
           class="w-full rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
           :class="{ 'cursor-not-allowed opacity-60 hover:bg-emerald-500': !canPlay || isCreatingSession }"
           @click="startSession('real')"
         >
-          {{ isCreatingSession ? 'Starting...' : 'Play' }}
+          {{ isCreatingSession ? 'Starting...' : rgs ? 'Play with test funds' : 'Play' }}
         </button>
         <RouterLink
-          v-else
+          v-else-if="walletMode"
           to="/register"
           class="w-full rounded-lg bg-emerald-500 px-5 py-3 text-center text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
         >
           Register
         </RouterLink>
         <button
+          v-if="!rgs || rgs.has_demo"
           type="button"
           :disabled="!canDemo || isCreatingSession"
           class="w-full rounded-lg border border-slate-700 bg-slate-800 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-700"
@@ -360,6 +392,7 @@ watch(slug, () => {
         </button>
       </div>
 
+      <p v-if="rgs && !rgs.has_demo && !walletMode" class="mt-3 text-sm text-slate-400">This game is temporarily unavailable.</p>
       <p v-if="sessionError" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
         {{ sessionError }}
       </p>
