@@ -42,7 +42,8 @@ watchPostEffect((cleanup) => {
 </script>
 
 <template>
-  <div v-if="!footer.data.value" ref="sentinel" aria-hidden="true" />
+  <!-- Observe the same top edge as the rendered footer, including its margin. -->
+  <div v-if="!footer.data.value" ref="sentinel" class="mt-8" aria-hidden="true" />
   <footer v-if="sections.length" class="mt-8 border-t border-slate-800 bg-slate-950/90">
     <div class="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-4 lg:px-8">
       <section v-for="section in sections" :key="section.id">

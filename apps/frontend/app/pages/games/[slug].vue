@@ -241,7 +241,7 @@ const startSession = async (sessionType: SessionType) => {
     @lobby="exitToLobby"
     @close="closeToDetails"
   />
-  <main v-else class="details mx-auto w-full max-w-6xl px-3 pb-6 sm:px-6 lg:py-8">
+  <main v-else class="details mx-auto min-h-dvh w-full max-w-6xl px-3 pb-6 sm:px-6 lg:py-8">
     <RouterLink to="/" class="inline-flex min-h-11 items-center gap-1 pr-3 text-sm font-medium text-slate-300 hover:text-white">
       <IconChevronLeft :size="18" aria-hidden="true" />
       Lobby
