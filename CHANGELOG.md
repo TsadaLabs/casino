@@ -4,6 +4,12 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.6.5 - 2026-12-27
+
+### Game page
+
+- Use the same “Play” button label for Tsada RGS and other providers. The separate “Demo” button and test wallet behavior are unchanged.
+
 ## 0.6.4 - 2026-12-27
 
 ### Game page

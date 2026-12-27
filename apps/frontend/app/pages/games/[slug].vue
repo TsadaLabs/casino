@@ -152,7 +152,6 @@ const gameFacts = computed(() => {
 const walletMode = computed(() => !rgs.value || rgs.value.test_wallet)
 const demoMode = computed(() => !rgs.value || rgs.value.has_demo)
 const currency = computed(() => availableCurrencies.value.find(item => item.id === selectedCurrencyId.value))
-const playLabel = computed(() => rgs.value ? 'Play with test funds' : 'Play')
 
 function endSession() {
   if (!session.value) return
@@ -294,7 +293,7 @@ const startSession = async (sessionType: SessionType) => {
               @click="startSession('real')"
             >
               <IconPlayerPlayFilled :size="18" aria-hidden="true" />
-              {{ launching === 'real' ? 'Starting…' : playLabel }}
+              {{ launching === 'real' ? 'Starting…' : 'Play' }}
             </button>
             <button
               v-if="demoMode"
