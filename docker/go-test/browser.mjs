@@ -150,14 +150,16 @@ async function checkDesktopGame(browser) {
 
   fixture.game.rgs = { has_demo: false, test_wallet: true }
   await page.reload()
-  await button('Test Play').waitFor()
+  await button('Real Play').waitFor()
+  assert.equal(await button('Real Play').getAttribute('title'), 'Uses your wallet')
+  assert.equal(await button('Real Play').isEnabled(), true)
   assert.equal(await button('Demo').isDisabled(), true)
   assert.equal(launches.length, 5)
   fixture.game.rgs = { has_demo: true, test_wallet: false }
   fixture.fail = true
   await page.reload()
   await page.getByText('Fixture unavailable').waitFor()
-  assert.equal(await button('Test Play').isDisabled(), true)
+  assert.equal(await button('Real Play').isDisabled(), true)
   fixture.fail = false
   await button('Retry Demo').click()
   await frame.getByText('/demo').waitFor()
@@ -166,6 +168,14 @@ async function checkDesktopGame(browser) {
   await button('Continue to Demo').waitFor()
   assert.equal(page.url(), url)
   assert.equal(launches.filter(x => x.session_type === 'real').length, 1)
+
+  fixture.redirect = false
+  fixture.game.rgs = { has_demo: true, test_wallet: true }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await button('Play').click()
+  await frame.getByText('/real').waitFor()
+  assert.equal(await page.locator('iframe').getAttribute('title'), 'Test game · Real Play · USD')
   await page.close()
   console.log('PASS desktop demo, guest login, explicit wallet mode, currency, provider limits and retry')
 }

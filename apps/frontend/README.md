@@ -27,7 +27,7 @@ When tracking is configured, the player records anonymous visits after the count
 
 ## Game navigation
 
-On desktop, opening or reloading `/games/:slug` starts an inline Demo when the game supports it. The toolbar switches between Demo and Real Play (Test Play for a Tsada RGS test wallet). Wallet play always requires a signed-in player and a deliberate click, including after login. Changing the demo currency starts another demo. Currency is locked during wallet play. Redirect-only providers require a separate click to leave the page. Fullscreen expands only the game. Press Escape to return to the toolbar.
+On desktop, opening or reloading `/games/:slug` starts an inline Demo when the game supports it. The toolbar switches between Demo and Real Play for all providers. Wallet play always requires a signed-in player and a deliberate click, including after login. Changing the demo currency starts another demo. Currency is locked during wallet play. Redirect-only providers require a separate click to leave the page. Fullscreen expands only the game. Press Escape to return to the toolbar.
 
 Touch devices, narrow screens and short landscape windows use the launch card. Play and Demo push `/games/:slug/play` with an in-memory request. A provider that requires top-level navigation replaces the play route with its launch URL. Back and Close return to details with the chosen currency. Forward, reload and direct visits to the play route never create a session. The card remembers the fullscreen preference on the device when storage is available. Fullscreen fills the browser viewport without casino controls. Use browser Back to return to game details.
 

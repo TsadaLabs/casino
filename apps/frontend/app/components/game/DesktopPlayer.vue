@@ -29,7 +29,7 @@ const stage = ref<HTMLElement>()
 const supportsFullscreen = document.fullscreenEnabled
 const fullscreenError = ref(false)
 const mode = ref<Mode>()
-const walletLabel = computed(() => props.game.rgs ? 'Test Play' : 'Real Play')
+const modeLabel = computed(() => mode.value === 'demo' ? 'Demo' : 'Real Play')
 // Pin the currency once the player opens. A wallet refresh must not restart a game.
 const currencyId = ref(props.preferredCurrency ?? props.currencies[0]?.id)
 const currency = computed(() => props.currencies.find(item => item.id === currencyId.value))
@@ -95,7 +95,7 @@ onBeforeUnmount(refreshWallet)
       <GameFrame
         v-if="session && !session.redirect"
         :url="session.url" :origin="session.origin"
-        :title="game.name + ' · ' + (mode === 'demo' ? 'Demo' : walletLabel) + ' · ' + currency?.code"
+        :title="game.name + ' · ' + modeLabel + ' · ' + currency?.code"
         class="absolute inset-0" @lobby="router.replace('/')"
       />
       <template v-else>
@@ -103,17 +103,17 @@ onBeforeUnmount(refreshWallet)
         <div class="relative flex max-w-lg flex-col items-center gap-4 px-6 text-center">
           <p v-if="pending" role="status" class="flex items-center gap-3 font-semibold">
             <span class="size-5 rounded-full border-2 border-emerald-400 border-t-transparent motion-safe:animate-spin" aria-hidden="true"></span>
-            Starting {{ mode === 'demo' ? 'Demo' : walletLabel }}…
+            Starting {{ modeLabel }}…
           </p>
           <template v-else-if="error && mode">
             <p role="alert" class="font-medium">{{ error }}</p>
             <button type="button" class="retry" @click="launch(mode)">
               <IconRefresh :size="18" aria-hidden="true" />
-              Retry {{ mode === 'demo' ? 'Demo' : walletLabel }}
+              Retry {{ modeLabel }}
             </button>
           </template>
           <button v-else-if="session?.redirect" type="button" class="retry" @click="continueToProvider">
-            Continue to {{ mode === 'demo' ? 'Demo' : walletLabel }}
+            Continue to {{ modeLabel }}
           </button>
           <p v-else-if="!currency || (!demoAvailable && !walletAvailable)" role="status">This game is temporarily unavailable.</p>
           <p v-else-if="!demoAvailable" role="status">Demo is unavailable for this game.</p>
@@ -148,10 +148,10 @@ onBeforeUnmount(refreshWallet)
           :disabled="!demoAvailable || !currency || pending || mode === 'demo'" @click="launch('demo')">Demo</button>
         <button type="button" class="mode" :aria-pressed="mode === 'real'"
           :disabled="!walletAvailable || !currency || pending || mode === 'real'"
-          :title="!walletAvailable ? 'Unavailable' : !isAuthenticated ? 'Log in to play' : game.rgs ? 'Uses test funds' : 'Uses your wallet'"
+          :title="!walletAvailable ? 'Unavailable' : !isAuthenticated ? 'Log in to play' : 'Uses your wallet'"
           @click="launch('real')">
           <IconLock v-if="!isAuthenticated && walletAvailable" :size="15" aria-hidden="true" />
-          {{ walletLabel }}
+          Real Play
         </button>
       </div>
     </div>

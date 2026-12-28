@@ -4,6 +4,14 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.7.3 - 2026-12-28
+
+### Game mode labels
+
+- Use Demo and Real Play consistently across providers in the desktop toolbar, launch messages and player titles. The mobile launch button remains Play.
+- Session types, wallet configuration and eligible modes stay the same.
+- No database changes are required when upgrading from 0.7.2.
+
 ## 0.7.2 - 2026-12-28
 
 ### Desktop game player

@@ -18,7 +18,7 @@ onMounted(async () => {
 
 <template>
   <GamePlayer
-    :name="launch.name" :mode="launch.sessionType === 'demo' ? 'Demo' : launch.rgs ? 'Test funds' : 'Wallet'"
+    :name="launch.name" :mode="launch.sessionType === 'demo' ? 'Demo' : 'Real Play'"
     :currency="launch.currency" :initial-expanded="launch.fullscreen" :cover="launch.cover"
     :url="session?.redirect ? undefined : session?.url" :origin="session?.origin ?? null" :error="error"
     @close="router.back()" @lobby="router.replace('/')"
