@@ -38,6 +38,9 @@ func ruleInput(in fields) (fields, error) {
 			out[f.key] = value
 		}
 	}
+	if kind, _ := out["event_type"].(string); rules.AnalyticsOnly(kind) {
+		return nil, validationError("event_type", "Favorites events are for analytics only.")
+	}
 	condition, ok := in["conditions_json"].(map[string]any)
 	if !ok || len(condition) == 0 {
 		return nil, validationError("conditions_json", "The conditions json field is required.")

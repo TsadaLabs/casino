@@ -100,6 +100,7 @@ func (s *suite) regressions(t *testing.T) {
 	})
 	t.Run("public catalog", s.publicCatalog)
 	t.Run("player access", s.playerAccess)
+	t.Run("favorites", s.favorites)
 	t.Run("session management", s.sessionManagement)
 }
 func (s *suite) media(t *testing.T) {

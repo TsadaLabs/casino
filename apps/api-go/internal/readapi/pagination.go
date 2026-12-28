@@ -105,6 +105,13 @@ func parseNamedPage(w http.ResponseWriter, r *http.Request, size int, key, prefi
 				return p, true
 			}
 			idKey = "id"
+		case "saved_at":
+			var saved time.Time
+			if json.Unmarshal(cursor[key], &saved) != nil || saved.IsZero() {
+				return p, true
+			}
+			p.created = &saved
+			idKey = "id"
 		case "created_at", "last_transaction_at", "assigned_at", "timestamp":
 			if string(cursor[key]) != "null" {
 				var stamp string
@@ -142,6 +149,8 @@ func (p page) encode(row map[string]any, next bool) string {
 		body = fmt.Sprintf(`{"%s":%d,"id":%d,"_pointsToNextItems":%t}`, p.key, row[p.key], row["id"], next)
 	case "is_default":
 		body = fmt.Sprintf(`{"is_default":%t,"sort_order":%d,"id":%d,"_pointsToNextItems":%t}`, row["is_default"], row["sort_order"], row["id"], next)
+	case "saved_at":
+		body = fmt.Sprintf(`{"saved_at":%q,"id":%d,"_pointsToNextItems":%t}`, row[p.key].(time.Time).UTC().Format(time.RFC3339Nano), row["id"], next)
 	case "created_at", "last_transaction_at", "assigned_at", "timestamp":
 		stamp := "null"
 		if iso, ok := row[p.key].(string); ok && len(iso) >= 19 {

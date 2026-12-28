@@ -74,6 +74,7 @@ const items = computed(() => data.value?.data ?? [])
         v-for="game in items"
         :key="game.id"
         :game="game"
+        from-search
       />
     </div>
   </section>

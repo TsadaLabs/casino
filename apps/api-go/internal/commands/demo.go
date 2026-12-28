@@ -125,6 +125,17 @@ func (s apiService) finish(ctx context.Context, id int64, in launchRequest, out 
 			source = "player_session_controller"
 			delete(details, "is_authenticated")
 		}
+		if out.code == "" && in.user != nil {
+			var saved bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM player_game_favorites WHERE user_id=$1 AND game_id=$2)", *in.user, in.GameID).Scan(&saved); err != nil {
+				return err
+			}
+			details["is_favorite"] = saved
+			switch in.EntryPoint {
+			case "favorites", "lobby_favorites", "search", "game_details":
+				details["entry_point"] = in.EntryPoint
+			}
+		}
 		if out.code != "" {
 			status = "failed"
 			events = []string{"game.launch.provider_failure", "game.launch.failed"}

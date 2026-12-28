@@ -60,6 +60,9 @@ func (a *app) clean(ctx context.Context) error {
  DELETE FROM api_rate_limits WHERE expires<now();
  DELETE FROM account_challenges WHERE expires<extract(epoch from now()-interval '1 day')::bigint;
  DELETE FROM login_challenges WHERE expires<extract(epoch from now()-interval '1 day')::bigint;
+ DELETE FROM events WHERE id IN (
+   SELECT id FROM events WHERE source='favorites_ui' AND event_type IN ('favorites.viewed','favorites.game.opened','favorites.see_all.clicked')
+   AND timestamp<now()-interval '35 days' LIMIT 1000);
  DELETE FROM scheduler_runs WHERE task='expire' AND slot<now()-interval '1 day';
  UPDATE scheduler_runs SET completed_at=now() WHERE task='expire' AND slot=date_trunc('minute',now())`, pgx.QueryExecModeSimpleProtocol)
 		return err

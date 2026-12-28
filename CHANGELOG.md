@@ -4,6 +4,15 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-28
+
+### Game favorites and mobile layout
+
+- Save a game from its details page and find it across devices in Account → Favorites. Remove a save or undo a removal. Unavailable games stay hidden.
+- Browse recent saves in the lobby. In Settings → Lobby, operators can change the row position, set a limit of 1 to 20 games or hide the row. The default is 10 games in the second position.
+- Keep the game cover, details and launch controls together on phones. Use the casino logo to return to the lobby.
+- Apply additive main database migrations 011 and 012 for player favorites and lobby settings. Favorites events are excluded from automation rules and broadcasts. See the [event contract and rollout notes](https://github.com/TsadaLabs/casino/blob/v0.7.0/docs/save-game-plan.md#event-contract).
+
 ## 0.6.5 - 2026-12-27
 
 ### Game page

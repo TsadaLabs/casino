@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"open-casino/api-go/internal/catalogsql"
+	"open-casino/api-go/internal/rules"
 )
 
 // All SQL identifiers come from the server-side view definitions. Request
@@ -34,6 +35,11 @@ func (api catalog) eventTypes(w http.ResponseWriter, r *http.Request, _ identity
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	for _, row := range rows {
+		if name, _ := row["event_type"].(string); rules.AnalyticsOnly(name) {
+			row["analytics_only"] = true
+		}
 	}
 	respond(w, 200, map[string]any{"data": rows})
 }

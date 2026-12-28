@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -36,6 +37,30 @@ func (s apiService) editSettings(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
+		}
+	} else if strings.HasSuffix(r.URL.Path, "/lobby") {
+		group = "lobby"
+		keys = []string{"favorites_enabled", "favorites_order", "favorites_games_limit"}
+		enabled, valid := input["favorites_enabled"].(bool)
+		if !valid {
+			invalid(w, "favorites_enabled", "Choose whether to show Favorites.")
+			return
+		}
+		patch["favorites_enabled"] = enabled
+		for _, setting := range []struct {
+			key     string
+			max     float64
+			message string
+		}{
+			{"favorites_order", 100, "Position must be a whole number from 1 to 100."},
+			{"favorites_games_limit", 20, "Game limit must be a whole number from 1 to 20."},
+		} {
+			n, valid := input[setting.key].(float64)
+			if !valid || n < 1 || n > setting.max || n != math.Trunc(n) {
+				invalid(w, setting.key, setting.message)
+				return
+			}
+			patch[setting.key] = int(n)
 		}
 	} else if strings.HasSuffix(r.URL.Path, "/security") {
 		group = "security"

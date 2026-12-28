@@ -162,7 +162,7 @@ func TestRouteContracts(t *testing.T) {
 				status = 404
 			}
 			switch path {
-			case "/api/public/banners", "/api/admin/providers/slotegrator/free-spins", "/api/admin/providers/slotegrator/limits", "/api/admin/providers/slotegrator/validation":
+			case "/api/player/favorites/status", "/api/public/banners", "/api/admin/providers/slotegrator/free-spins", "/api/admin/providers/slotegrator/limits", "/api/admin/providers/slotegrator/validation":
 				status = 422
 			}
 			t.Run("read/"+route, func(t *testing.T) {
@@ -180,6 +180,7 @@ func TestRouteContracts(t *testing.T) {
 			s.exec(t, "UPDATE providers SET slug=$1 WHERE slug=$2", slug, "hidden-"+slug)
 		}
 	})
+	t.Run("lobby settings", s.lobbySettings)
 	t.Run("domain", func(t *testing.T) { s.domain(t) })
 	t.Run("encrypted provider settings", func(t *testing.T) { s.providerSettings(t, opts) })
 	t.Run("anonymous player attribution", func(t *testing.T) {

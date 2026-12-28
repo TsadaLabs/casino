@@ -103,6 +103,7 @@ watch(menuOpen, (open, _, onCleanup) => {
           <RouterLink to="/categories">Categories</RouterLink>
           <RouterLink to="/publishers">Publishers</RouterLink>
           <RouterLink to="/promotions">Promotions</RouterLink>
+          <RouterLink v-if="isAuthenticated" to="/account/favorites">Favorites</RouterLink>
           <RouterLink v-if="isAuthenticated" to="/account">Account</RouterLink>
           <RouterLink v-else to="/login">Login</RouterLink>
         </div>

@@ -39,3 +39,7 @@ Supported leaf types in MVP:
 The worker processes durable delivery records in a transaction. It locks matching rules by priority and ID. A successful match uses a deduplication key tied to the rule, user and event. Cooldown checks ignore unrelated users. An invalid definition produces a failed execution while the worker continues with the remaining rules. Missing or inactive tags produce individual failed operations. Database failures abort the transaction for retry.
 
 See [delivery](../apps/api-go/internal/commands/delivery.go) and [condition validation](../apps/api-go/internal/rules/conditions.go).
+
+## Analytics-only events
+
+The [favorites events](save-game-plan.md#event-contract) are available in Events. They have no rule or broadcast deliveries and are excluded from rule history, including unfiltered activity and inactivity checks. The event type API marks them with `analytics_only: true` so the editor can omit them.

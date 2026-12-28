@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { afterLogin } from '~/utils/favoriteReturn'
 import { usePlayerAuth } from '~/composables/usePlayerAuth'
 import { usePlayerWallets } from '~/composables/usePlayerWallets'
 import { useCountryBlocking } from '~/composables/useCountryBlocking'
@@ -134,7 +135,7 @@ const verifyOtp = async () => {
       await fetchWallets()
     }
 
-    await router.replace('/')
+    await router.replace(afterLogin())
   } catch (error: any) {
     if (!blockFromError(error)) {
       const identifierError = error?.data?.errors?.identifier?.[0]

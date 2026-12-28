@@ -1,5 +1,6 @@
 import { createRouter, type RouterHistory, type RouteRecordRaw } from 'vue-router'
 import { usePlayerAuth } from './composables/usePlayerAuth'
+import { clearFavoriteGame } from './utils/favoriteReturn'
 import Home from './pages/index.vue'
 
 export const publicPages = [
@@ -12,7 +13,7 @@ const routes: RouteRecordRaw[] = [
   ...publicPages,
   { path: '/categories/:slug', component: () => import('./pages/categories/[slug].vue') },
   { path: '/publishers/:slug', component: () => import('./pages/publishers/[slug].vue') },
-  { path: '/games/:slug', component: () => import('./pages/games/[slug].vue') },
+  { path: '/games/:slug', name: 'game', component: () => import('./pages/games/[slug].vue') },
   { path: '/login', component: () => import('./pages/login.vue'), meta: { title: 'Login' } },
   { path: '/register', component: () => import('./pages/register.vue'), meta: { title: 'Register' } },
   { path: '/reset-password', redirect: '/login' },
@@ -22,6 +23,7 @@ const routes: RouteRecordRaw[] = [
     meta: { account: true, title: 'Account' },
     children: [
       { path: '', component: () => import('./pages/account/index.vue') },
+      { path: 'favorites', component: () => import('./pages/account/favorites.vue'), meta: { title: 'Favorites' } },
       { path: 'payments', component: () => import('./pages/account/payments.vue') },
       { path: 'transactions', redirect: '/account/payments' },
       { path: 'bonuses', component: () => import('./pages/account/bonuses.vue') },
@@ -36,7 +38,13 @@ export function playerRouter(history: RouterHistory) {
     history, routes,
     scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   })
+  router.afterEach((to, _from, failure) => {
+    if (!failure && typeof window !== 'undefined' && !['/login', '/register', '/auth/oauth/callback'].includes(to.path)) {
+      clearFavoriteGame()
+    }
+  })
   router.beforeEach(async (to, from) => {
+    if (to.name === 'game' && from.matched.length) to.meta.gameSource = from.path
     if (!to.meta.account) return
     const { isAuthenticated, refreshPlayer } = usePlayerAuth()
     if (from.matched.length && isAuthenticated.value) await refreshPlayer()

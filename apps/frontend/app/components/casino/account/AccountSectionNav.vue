@@ -24,7 +24,7 @@ const isActive = (to: string) => {
       v-for="item in props.items"
       :key="item.to"
       :to="item.to"
-      class="rounded-lg border px-4 py-2 text-sm font-medium transition"
+      class="rounded-lg border px-2 py-2 text-sm font-medium transition sm:px-4"
       :class="isActive(item.to)
         ? 'border-emerald-400/60 bg-emerald-500/10 text-emerald-300'
         : 'border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-800'"

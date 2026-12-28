@@ -12,6 +12,8 @@ import (
 func (api catalog) registerSettings(mux *routeMux) {
 	for path, sql := range map[string]string{
 		"exchange-rates": catalogsql.LatestRates,
+		"lobby": `SELECT json_object_agg(name,payload) FROM settings WHERE "group"='lobby'
+   AND name IN (` + favoriteSettings + `) HAVING count(*)=3`,
 		"footer": `SELECT coalesce(json_agg(section ORDER BY section.sort_order,section.id),'[]'::json)
    FROM (` + catalogsql.FooterSections + `) section`,
 		"general": `SELECT json_object_agg(name,payload) FROM settings WHERE "group"='general'

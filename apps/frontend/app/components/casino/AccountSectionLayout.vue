@@ -11,6 +11,7 @@ const { player, logout } = usePlayerAuth()
 
 const accountMenuItems = [
   { label: 'Info', to: '/account' },
+  { label: 'Favorites', to: '/account/favorites' },
   { label: 'Bonuses', to: '/account/bonuses' },
   { label: 'Payments', to: '/account/payments' },
   { label: 'Bets', to: '/account/bets' },

@@ -29,6 +29,11 @@ withdrawal.request.refund_issued
 withdrawal.request.webhook_confirmed
 withdrawal.request.webhook_failed
 ledger.entry.created
+favorites.see_all.clicked
+favorites.viewed
+favorites.game.opened
+game.favorite.added
+game.favorite.removed
 game.launch.initiated
 game.launch.success
 game.launch.failed

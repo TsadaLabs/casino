@@ -134,6 +134,7 @@ func TestIsolatedIdentity(t *testing.T) {
 	if err != nil || applied != 2 || failed != 1 || invalid != 2 || assigned != 1 {
 		t.Fatalf("rule results %d %d %d %d %v", applied, failed, invalid, assigned, err)
 	}
+	t.Run("favorite rollback and history", func(t *testing.T) { checkFavoriteRollback(t, db) })
 	t.Run("sandbox", func(t *testing.T) { checkSandbox(t, db) })
 	t.Run("posting", func(t *testing.T) { checkPosting(t, db) })
 }
@@ -252,5 +253,48 @@ func checkSandbox(t *testing.T, db *pgxpool.Pool) {
 	var bal int64
 	if err = tx.QueryRow(ctx, "SELECT balance_minor FROM wallets WHERE user_id=$1 AND currency_id=$2 AND type='funds'", user, cur).Scan(&bal); err != nil || bal != 1 {
 		t.Fatalf("balance %d %v", bal, err)
+	}
+}
+
+func checkFavoriteRollback(t *testing.T, db *pgxpool.Pool) {
+	ctx := t.Context()
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var user, game int64
+	if err := tx.QueryRow(ctx, `WITH p AS (INSERT INTO publishers(name,slug) VALUES('Fixture','favorite-fixture') RETURNING id),
+ g AS (INSERT INTO games(name,slug,publisher_id) SELECT 'Game','favorite-game',id FROM p RETURNING id),
+ u AS (INSERT INTO users(role) VALUES('player') RETURNING id)
+ SELECT u.id,g.id FROM u,g`).Scan(&user, &game); err != nil {
+		t.Fatal(err)
+	}
+	abort := errors.New("abort favorite")
+	err = pgx.BeginFunc(ctx, tx, func(inner pgx.Tx) error {
+		s := apiService{runtime: &Options{}}
+		if err := s.setFavorite(ctx, inner, user, game, true, "game_details", "DE"); err != nil {
+			return err
+		}
+		if _, err := inner.Exec(ctx, `INSERT INTO events(event_id,event_type,user_id,timestamp,source)
+ VALUES(gen_random_uuid(),'favorites.viewed',$1,now(),'favorites_ui'),
+ (gen_random_uuid(),'favorites.see_all.clicked',$1,now(),'favorites_ui')`, user); err != nil {
+			return err
+		}
+		for _, kind := range []string{"", "game.favorite.added", "favorites.viewed"} {
+			history, err := eventHistory(ctx, inner, user, kind, 3600, "")
+			if err != nil || history.Sign() != 0 {
+				t.Fatalf("favorite counted as rule activity: %v", err)
+			}
+		}
+		return abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatal(err)
+	}
+	var clean bool
+	if err := tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM player_game_favorites WHERE user_id=$1)
+ AND NOT EXISTS(SELECT FROM events WHERE user_id=$1)`, user).Scan(&clean); err != nil || !clean {
+		t.Fatalf("bookmark or event survived rollback: %v", err)
 	}
 }

@@ -34,14 +34,7 @@ type HomeApiResponse = {
         horizontal_logo_url?: string | null
         square_logo_url?: string | null
       }
-      lobby?: {
-        category_rows_count?: number
-        categories_menu_limit?: number
-        category_row_games_limit?: number
-        categories_menu_order?: number
-        publishers_menu_limit?: number
-        publishers_menu_order?: number
-      }
+      lobby?: Partial<CasinoLobbySettings>
     }
   }
 }
@@ -69,7 +62,10 @@ type CasinoGameSection = {
   categorySlug: string
 }
 
-type CasinoLobbySettings = {
+export type CasinoLobbySettings = {
+  favorites_enabled: boolean
+  favorites_order: number
+  favorites_games_limit: number
   category_rows_count: number
   categories_menu_limit: number
   category_row_games_limit: number
@@ -100,6 +96,9 @@ export const useCasinoState = () => {
     const lobby = data.value?.data?.settings?.lobby
 
     return {
+      favorites_enabled: lobby?.favorites_enabled ?? true,
+      favorites_order: lobby?.favorites_order ?? 2,
+      favorites_games_limit: lobby?.favorites_games_limit ?? 10,
       category_rows_count: lobby?.category_rows_count ?? 10,
       categories_menu_limit: lobby?.categories_menu_limit ?? 10,
       category_row_games_limit: lobby?.category_row_games_limit ?? 20,

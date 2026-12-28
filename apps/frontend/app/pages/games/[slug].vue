@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { IconChevronLeft, IconPlayerPlayFilled } from '@tabler/icons-vue'
+import { IconPlayerPlayFilled } from '@tabler/icons-vue'
+import { trackFavorite } from '~/composables/useGameFavorites'
+import SaveGame from '~/components/game/SaveGame.vue'
 import GamePlayer from '~/components/casino/GamePlayer.vue'
 import { ofetch } from 'ofetch'
 import { config } from '~/config'
@@ -73,6 +75,26 @@ const request = new AbortController()
 const slug = computed(() => String(route.params.slug ?? ''))
 
 const { data: gameData, pending, error } = usePublicData<GameShowResponse>(() => `/api/public/games/${encodeURIComponent(slug.value)}`)
+
+const navigation = router.options.history.state
+const fromHome = route.meta.gameSource === '/'
+const entryPoint = route.meta.gameSource === '/account/favorites' ? 'favorites'
+  : fromHome && typeof navigation.favoritePosition === 'number' ? 'lobby_favorites'
+  : fromHome && navigation.fromSearch ? 'search' : 'game_details'
+
+if (entryPoint === 'favorites' || entryPoint === 'lobby_favorites') {
+  watch(gameData, game => {
+    if (!game) return
+    if (entryPoint === 'favorites') {
+      trackFavorite({ event_type: 'favorites.game.opened', surface: 'account', game_id: game.data.id })
+    } else {
+      trackFavorite({
+        event_type: 'favorites.game.opened', surface: 'lobby', game_id: game.data.id,
+        position: Number(navigation.favoritePosition), visible_games_count: Number(navigation.favoriteCount),
+      })
+    }
+  }, { once: true, flush: 'post' })
+}
 
 const gameSeoType = computed(() => {
   const categoryNames = gameData.value?.data?.categories?.map(category => category.name.toLowerCase()) ?? []
@@ -196,7 +218,10 @@ const startSession = async (sessionType: SessionType) => {
       baseURL: config.apiBaseUrl,
       signal: request.signal,
       headers: !guest && authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined,
-      body: { game_id: game.id, currency_id: selected.id, session_type: sessionType, device },
+      body: {
+        game_id: game.id, currency_id: selected.id, session_type: sessionType, device,
+        entry_point: entryPoint,
+      },
     })
     if (request.signal.aborted) return
     const redirectUrl = response?.data?.redirect_url
@@ -241,32 +266,31 @@ const startSession = async (sessionType: SessionType) => {
     @lobby="exitToLobby"
     @close="closeToDetails"
   />
-  <main v-else class="details mx-auto min-h-dvh w-full max-w-6xl px-3 pb-6 sm:px-6 lg:py-8">
-    <RouterLink to="/" class="inline-flex min-h-11 items-center gap-1 pr-3 text-sm font-medium text-slate-300 hover:text-white">
-      <IconChevronLeft :size="18" aria-hidden="true" />
-      Lobby
-    </RouterLink>
+  <main v-else class="details mx-auto min-h-dvh w-full max-w-6xl px-3 pb-6 pt-3 sm:p-6 lg:py-8">
     <p v-if="error" role="alert" class="py-6 text-rose-300">Game not found</p>
     <p v-else-if="pending" role="status" class="py-6 text-slate-400">Loading game…</p>
-    <section v-else-if="gameData" class="grid items-center gap-5 md:mt-4 md:grid-cols-[1.4fr_1fr] md:gap-8 lg:gap-12">
+    <section v-else-if="gameData" class="grid items-center gap-5 md:grid-cols-[1.4fr_1fr] md:gap-8 lg:gap-12">
       <div v-if="gameImageUrl" class="cover relative isolate overflow-hidden rounded-xl bg-slate-900">
         <img :src="gameImageUrl" alt="" class="absolute inset-0 -z-10 h-full w-full object-cover opacity-40 blur-xl">
         <img
           :src="gameImageUrl"
           :srcset="gameImageResponsiveSrcset"
-          sizes="(max-width: 767px) 100vw, 55vw"
+          sizes="(orientation: landscape) and (max-height: 480px) 50vw, (max-width: 767px) min(32vw, 144px), 55vw"
           alt=""
           class="mx-auto max-h-[34svh] w-full object-contain md:max-h-[65vh]"
           fetchpriority="high"
         >
       </div>
       <div class="info min-w-0 px-1 md:px-0" :class="{ 'md:col-span-2 md:mx-auto md:w-full md:max-w-md': !gameImageUrl }">
-        <h1 class="break-words text-2xl font-bold leading-tight tracking-tight text-white lg:text-4xl">{{ gameData.data.name }}</h1>
-        <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
-          <RouterLink v-if="gameData.data.publisher" :to="'/publishers/' + gameData.data.publisher.slug" class="font-medium text-emerald-300 hover:underline">
-            {{ gameData.data.publisher.name }}
-          </RouterLink>
-          <span v-for="fact in gameFacts" :key="fact" class="border-l border-slate-700 pl-3 first:border-0 first:pl-0 first-letter:uppercase">{{ fact }}</span>
+        <div class="summary relative min-w-0 break-words">
+          <h1 class="min-h-7 pr-11 text-xl font-bold leading-tight tracking-tight text-white md:text-2xl lg:text-4xl">{{ gameData.data.name }}</h1>
+          <div class="facts mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pr-11 text-sm text-slate-300">
+            <RouterLink v-if="gameData.data.publisher" :to="'/publishers/' + gameData.data.publisher.slug" class="min-w-0 font-medium text-emerald-300 hover:underline">
+              {{ gameData.data.publisher.name }}
+            </RouterLink>
+            <span v-for="fact in gameFacts" :key="fact" class="border-l border-slate-700 pl-3 first:border-0 first:pl-0 first-letter:uppercase">{{ fact }}</span>
+          </div>
+          <SaveGame :game="gameData.data" :from-search="entryPoint === 'search'" />
         </div>
 
         <div v-if="walletMode || demoMode" class="options mt-5 border-t border-slate-800 pt-4">
@@ -327,13 +351,28 @@ const startSession = async (sessionType: SessionType) => {
 .primary { @apply bg-emerald-400 text-slate-950 hover:bg-emerald-300; }
 .secondary { @apply bg-slate-800 text-white hover:bg-slate-700; }
 
+@media (max-width: 767px) and (orientation: portrait), (max-width: 767px) and (min-height: 481px) {
+  .details section {
+    @apply gap-4 rounded-2xl bg-slate-900 p-4;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .cover { max-width: min(32vw, 9rem); }
+  .cover img:first-child { display: none; }
+  .cover img:last-child { width: auto; max-height: min(30vw, 8rem); }
+  .info { display: contents; }
+  .info > * { grid-column: 1 / -1; margin-top: 0; }
+  .cover + .info .summary { grid-column: 2; }
+  .summary .facts { @apply flex-col items-start pr-0; }
+  .summary .facts span { @apply border-0 pl-0; }
+}
+
 @media (max-width: 359px) {
   .launches { gap: 0.5rem; }
   .launch { padding-inline: 0.75rem; }
 }
 
 @media (orientation: landscape) and (max-height: 480px) {
-  .details { padding-block: 0; }
+  .details { padding-block: 0.75rem 0; }
   .details section { grid-template-columns: minmax(0, 1fr) minmax(17rem, 1.15fr); margin: 0; gap: 1rem; }
   .details .info:only-child { grid-column: span 2; }
   .cover img:last-child { max-height: 48svh; }

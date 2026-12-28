@@ -38,6 +38,7 @@ type launchRequest struct {
 	Language    string `json:"language"`
 	Device      string `json:"device"`
 	ReturnURL   string `json:"return_url"`
+	EntryPoint  string `json:"entry_point"`
 }
 
 func send(w http.ResponseWriter, status int, data fields) {
@@ -222,6 +223,7 @@ func readJSON(w http.ResponseWriter, r *http.Request) (json.RawMessage, error) {
 func (s apiService) registerLocal(mux *routeMux) {
 	mux.HandleFunc("PUT /api/admin/settings/security", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/general", s.editSettings)
+	mux.HandleFunc("PUT /api/admin/settings/lobby", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/withdrawals", s.editThreshold)
 	s.registerSessions(mux)
 	s.registerDefinitions(mux)

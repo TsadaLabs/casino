@@ -113,10 +113,23 @@ func (original *suite) testRGS(t *testing.T) {
 	if d := <-launches; d["is_demo"] != true || d["player_id"] != nil {
 		t.Fatal("demo identity leaked")
 	}
+	favorite := fmt.Sprintf("/api/player/favorites/%d", game)
+	s.request(t, "PUT", favorite, s.player, nil, 200)
+	s.exec(t, `UPDATE igsp_games SET available=false WHERE game_id=$1`, game)
+	s.request(t, "PUT", favorite, s.player, nil, 404)
+	if len(s.request(t, "GET", "/api/player/favorites", s.player, nil, 200)["data"].([]any)) != 0 {
+		t.Fatal("paused game surfaced")
+	}
+	s.exec(t, `UPDATE igsp_games SET available=true WHERE game_id=$1`, game)
+	in["entry_point"] = "lobby_favorites"
 	in["session_type"] = "real"
 	out := s.request(t, "POST", "/api/player/sessions", s.player, in, 201)["data"].(object)
 	if out["player_origin"] != player || out["presentation"] != "iframe" {
 		t.Fatal("invalid player origin")
+	}
+	if row(`SELECT count(*) FROM events WHERE user_id=$1 AND event_type='game.launch.success'
+ AND event_details->>'is_favorite'='true' AND event_details->>'entry_point'='lobby_favorites'`, user) != 1 {
+		t.Fatal("wrong favorite launch attribution")
 	}
 	real := <-launches
 	if real["country"] != "DE" || real["is_demo"] != false || real["email"] != nil {

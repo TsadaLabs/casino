@@ -36,6 +36,7 @@ type RuleActionResponse = {
 type EventTypeCollectionResponse = {
   data: Array<{
     event_type: string
+    analytics_only?: boolean
   }>
 }
 
@@ -417,7 +418,7 @@ const loadKnownEventTypes = async () => {
       headers: headers.value,
     })
 
-    knownEventTypes.value = Array.from(new Set((response.data ?? []).map(item => item.event_type)))
+    knownEventTypes.value = Array.from(new Set((response.data ?? []).filter(item => !item.analytics_only).map(item => item.event_type)))
   } catch (error) {
     console.error(error)
   }

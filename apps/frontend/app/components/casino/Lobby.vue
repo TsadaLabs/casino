@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import CasinoCategoryRow from '~/components/casino/CategoryRow.vue'
 import CasinoCategoryMenu from '~/components/casino/CategoryMenu.vue'
 import CasinoPublishersMenu from '~/components/casino/PublishersMenu.vue'
 import type { GameImage } from '~/utils/gameImage'
+import type { CasinoLobbySettings } from '~/composables/useCasinoState'
+import { usePlayerAuth } from '~/composables/usePlayerAuth'
+
+const FavoritesRow = defineAsyncComponent(() => import('./FavoritesRow.vue'))
+const { isAuthenticated, player } = usePlayerAuth()
 
 type LobbyMenuItem = {
   name: string
@@ -30,26 +35,17 @@ type LobbyGameSection = {
   items: LobbyGameItem[]
 }
 
-type LobbySettings = {
-  category_rows_count: number
-  categories_menu_limit: number
-  category_row_games_limit: number
-  categories_menu_order: number
-  publishers_menu_limit: number
-  publishers_menu_order: number
-}
-
 const props = defineProps<{
   categories: LobbyMenuItem[]
   publishers: LobbyMenuItem[]
   gameSections: LobbyGameSection[]
-  lobbySettings: LobbySettings
+  lobbySettings: CasinoLobbySettings
 }>()
 
 type LobbyRenderRow =
   | {
     key: string
-    type: 'categories-menu' | 'publishers-menu'
+    type: 'categories-menu' | 'publishers-menu' | 'favorites'
   }
   | {
     key: string
@@ -123,6 +119,12 @@ const renderRows = computed<LobbyRenderRow[]>(() => {
     })
   })
 
+  // Insert after calculating the public order. A missing or empty row takes no space.
+  if (isAuthenticated.value && props.lobbySettings.favorites_enabled) {
+    const index = Math.max(0, props.lobbySettings.favorites_order - 1)
+    rows.splice(index, 0, { key: 'favorites-' + player.value?.id, type: 'favorites' })
+  }
+
   return rows
 })
 </script>
@@ -139,6 +141,11 @@ const renderRows = computed<LobbyRenderRow[]>(() => {
       :title="block.section.title"
       :items="block.section.items"
       :category-slug="block.section.categorySlug"
+    />
+
+    <FavoritesRow
+      v-else-if="block.type === 'favorites'"
+      :limit="lobbySettings.favorites_games_limit"
     />
 
     <CasinoPublishersMenu

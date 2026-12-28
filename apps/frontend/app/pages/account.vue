@@ -10,5 +10,8 @@ const { isAuthenticated } = usePlayerAuth()
     <AccountSectionLayout v-if="isAuthenticated">
       <RouterView />
     </AccountSectionLayout>
+    <p v-else class="text-slate-300">
+      Your session has ended. <RouterLink class="font-semibold text-emerald-300" to="/login">Log in</RouterLink>
+    </p>
   </main>
 </template>

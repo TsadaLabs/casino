@@ -12,6 +12,7 @@ const settingsMenu = [
   { label: 'Languages', to: '/settings/languages' },
   { label: 'Exchange Rates', to: '/settings/exchange-rates' },
   { label: 'Withdrawals', to: '/settings/withdrawals' },
+  { label: 'Lobby', to: '/settings/lobby' },
   { label: 'Games', to: '/settings/games' },
   { label: 'Footer', to: '/settings/footer' },
 ]

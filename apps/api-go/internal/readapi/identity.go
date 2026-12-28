@@ -12,6 +12,8 @@ type privateRead func(http.ResponseWriter, *http.Request, identity)
 
 func (api catalog) registerPrivate(mux *routeMux) {
 	api.registerHistory(mux)
+	mux.HandleFunc("GET /api/player/favorites", api.protected(false, api.favorites))
+	mux.HandleFunc("GET /api/player/favorites/status", api.protected(false, api.favoriteStatus))
 	api.registerReferenceReads(mux)
 	mux.HandleFunc("GET /api/player/bonuses", api.protected(false, api.playerBonuses))
 	mux.HandleFunc("GET /api/player/wallets/{wallet}/payment-options", api.protected(false, api.paymentOptions))

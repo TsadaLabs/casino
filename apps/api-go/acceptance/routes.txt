@@ -18,6 +18,7 @@ DELETE /api/admin/settings/footer/links/{link} admin
 DELETE /api/admin/settings/footer/sections/{section} admin
 DELETE /api/admin/tags/{tag} admin
 DELETE /api/player/auth/sessions/{session} player
+DELETE /api/player/favorites/{game} player
 GET /api/admin/auth/sessions admin
 GET /api/admin/banner-placements admin
 GET /api/admin/banner-placements/{placement} admin
@@ -81,6 +82,7 @@ GET /api/admin/settings/email-sender admin
 GET /api/admin/settings/exchange-rates admin
 GET /api/admin/settings/footer admin
 GET /api/admin/settings/general admin
+GET /api/admin/settings/lobby admin
 GET /api/admin/settings/security admin
 GET /api/admin/settings/updates admin
 GET /api/admin/settings/withdrawals admin
@@ -97,6 +99,8 @@ GET /api/player/bonuses player
 GET /api/player/currencies player
 GET /api/player/deposit-requests player
 GET /api/player/deposit-requests/{depositRequest} player
+GET /api/player/favorites player
+GET /api/player/favorites/status player
 GET /api/player/me player
 GET /api/player/oauth/{provider}/callback public
 GET /api/player/oauth/{provider}/redirect public
@@ -202,6 +206,7 @@ POST /api/player/bonuses/{userBonus}/cancel player
 POST /api/player/deposit-requests player
 POST /api/player/email-verification/request player
 POST /api/player/email-verification/verify player
+POST /api/player/favorites/events player
 POST /api/player/logout player
 POST /api/player/oauth/exchange public
 POST /api/player/sessions player
@@ -229,6 +234,8 @@ PUT /api/admin/settings/email-sender admin
 PUT /api/admin/settings/footer/links/{link} admin
 PUT /api/admin/settings/footer/sections/{section} admin
 PUT /api/admin/settings/general admin
+PUT /api/admin/settings/lobby admin
 PUT /api/admin/settings/security admin
 PUT /api/admin/settings/withdrawals admin
+PUT /api/player/favorites/{game} player
 PUT /api/player/wallets/{wallet}/select player

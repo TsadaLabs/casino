@@ -131,3 +131,36 @@ func (s *suite) playerAccess(t *testing.T) {
 		}
 	}
 }
+
+func (s *suite) lobbySettings(t *testing.T) {
+	const path = "/api/admin/settings/lobby"
+	home := func() object {
+		t.Helper()
+		data := s.request(t, "GET", "/api/public/home", "", nil, 200)["data"].(object)
+		return data["settings"].(object)["lobby"].(object)
+	}
+	defaults := s.request(t, "GET", path, s.admin, nil, 200)["data"].(object)
+	if len(defaults) != 3 || defaults["favorites_enabled"] != true || defaults["favorites_order"] != float64(2) || defaults["favorites_games_limit"] != float64(10) {
+		t.Fatal("unexpected favorites defaults")
+	}
+	input := object{"favorites_enabled": false, "favorites_order": 1, "favorites_games_limit": 3, "categories_menu_order": 42}
+	s.request(t, "PUT", path, s.admin, input, 200)
+	settings := home()
+	if len(settings) != 9 || settings["favorites_enabled"] != false || settings["favorites_games_limit"] != float64(3) ||
+		settings["favorites_order"] != float64(1) || settings["categories_menu_order"] != float64(1) {
+		t.Fatal("wrong public settings")
+	}
+	for key, value := range (object{"favorites_enabled": "false", "favorites_order": 0, "favorites_games_limit": 21}) {
+		previous := input[key]
+		input[key] = value
+		s.request(t, "PUT", path, s.admin, input, 422)
+		input[key] = previous
+	}
+	s.exec(t, `UPDATE settings SET locked=true WHERE "group"='lobby' AND name='favorites_order'`)
+	s.request(t, "PUT", path, s.admin, defaults, 409)
+	if home()["favorites_enabled"] != false {
+		t.Fatal("partial settings update")
+	}
+	s.exec(t, `UPDATE settings SET locked=false WHERE "group"='lobby' AND name='favorites_order'`)
+	s.request(t, "PUT", path, s.admin, defaults, 200)
+}

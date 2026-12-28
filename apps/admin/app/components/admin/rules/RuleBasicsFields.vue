@@ -117,6 +117,7 @@ defineProps<{
         {{ isCustomEventType && option === form.event_type ? `Custom: ${option}` : option }}
       </option>
     </select>
+    <p class="text-xs text-zinc-400">Game saves and removals are available in Events for analytics only.</p>
     <p v-if="isCustomEventType" class="text-xs text-amber-300">
       Custom value from existing rule.
     </p>

@@ -37,6 +37,14 @@ func number(value any) (*big.Rat, bool) {
 	return new(big.Rat).SetString(s)
 }
 
+func AnalyticsOnly(kind string) bool {
+	switch kind {
+	case "game.favorite.added", "game.favorite.removed", "favorites.viewed", "favorites.game.opened", "favorites.see_all.clicked":
+		return true
+	}
+	return false
+}
+
 func Validate(node map[string]any) error { return validateNode(node, "conditions_json", 0) }
 func validateNode(node map[string]any, path string, depth int) error {
 	if depth > 64 {
@@ -60,6 +68,9 @@ func validateNode(node map[string]any, path string, depth int) error {
 	params, ok := node["params"].(map[string]any)
 	if !ok {
 		return fmt.Errorf("%s must be an object", path)
+	}
+	if eventType, _ := params["event_type"].(string); AnalyticsOnly(eventType) {
+		return fmt.Errorf("%s.event_type is for analytics only", path)
 	}
 	required := func(key string) error {
 		if text, _ := params[key].(string); strings.TrimSpace(text) == "" {

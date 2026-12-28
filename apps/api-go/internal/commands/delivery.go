@@ -42,6 +42,9 @@ func deliver(ctx context.Context, tx pgx.Tx, id int64) error {
 	if err = decodeRuleJSON(raw, &event.Fields); err != nil {
 		return err
 	}
+	if kind, _ := event.Fields["event_type"].(string); rules.AnalyticsOnly(kind) {
+		return nil
+	}
 	// Lock in stable order before inspecting cooldown and dedupe state.
 	rows, err := tx.Query(ctx, `SELECT id,conditions_json::text,cooldown_seconds,coalesce(outcome_type,''),coalesce(outcome_payload_json->>'bonus_id','')
  FROM rules WHERE deleted_at IS NULL AND is_active AND trigger_type='event'
@@ -158,6 +161,7 @@ func executeRule(ctx context.Context, tx pgx.Tx, eventID int64, event rules.Even
 
 func eventHistory(ctx context.Context, tx pgx.Tx, user int64, kind string, seconds int64, path string) (*big.Rat, error) {
 	const filter = ` FROM events WHERE user_id=$1 AND ($2::text='' OR event_type=$2)
+ AND event_type NOT IN ('game.favorite.added','game.favorite.removed','favorites.viewed','favorites.game.opened','favorites.see_all.clicked')
  AND timestamp>=now()-$3::bigint*interval '1 second'`
 	if path == "" {
 		var count int64

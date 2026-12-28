@@ -15,6 +15,7 @@ type GameCardGame = {
 const props = withDefaults(defineProps<{
   game: GameCardGame
   mode?: 'row' | 'grid'
+  fromSearch?: boolean
 }>(), {
   mode: 'grid',
 })
@@ -31,6 +32,7 @@ const cardClass = computed(() => {
 
 const resolvedTo = computed(() => {
   if (props.game?.slug) {
+    if (props.fromSearch) return { name: 'game', params: { slug: props.game.slug }, state: { fromSearch: true } }
     return `/games/${props.game.slug}`
   }
 

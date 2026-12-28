@@ -33,6 +33,9 @@ type deliveryContext struct{}
 func Register(mux *routeMux, main, slots *pgxpool.Pool, options Options) {
 	s := apiService{main: main, slots: slots, runtime: &options}
 	s.registerLocal(mux)
+	mux.HandleFunc("POST /api/player/favorites/events", s.favoriteVisit)
+	mux.HandleFunc("PUT /api/player/favorites/{game}", s.favorite)
+	mux.HandleFunc("DELETE /api/player/favorites/{game}", s.favorite)
 	s.registerIGSP(mux)
 	mux.HandleFunc("GET /ops/jobs", s.queueStatus)
 	s.registerSyncCommands(mux)
