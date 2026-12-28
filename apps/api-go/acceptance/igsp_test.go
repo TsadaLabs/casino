@@ -45,14 +45,14 @@ func (original *suite) testRGS(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/igsp/v1/providers", "/igsp/v1/games":
-			card := object{"id": "studio", "name": "Cats", "status": "active", "currencies": []string{"USD"}}
+			card := object{"id": "studio", "name": "Cats", "status": "active", "currencies": []string{"USD", "NGN"}}
 			if r.URL.Path == "/igsp/v1/games" {
-				card = object{"id": "game", "name": "Cats test", "provider_id": "studio", "status": "active", "currencies": []string{"USD"}, "has_demo": true, "has_bonus_buy": true, "rtp": "1.00000000", "categories": []string{"slots"}, "thumbnail": api + "/covers/test", "restricted_countries": []string{"US"}, "devices": []string{"desktop"}}
+				card = object{"id": "game", "name": "Cats test", "provider_id": "studio", "status": "active", "currencies": []string{"USD", "NGN"}, "has_demo": true, "has_bonus_buy": true, "rtp": "1.00000000", "categories": []string{"slots"}, "thumbnail": api + "/covers/test", "restricted_countries": []string{"US"}, "devices": []string{"desktop"}}
 			}
 			json.NewEncoder(w).Encode(object{"data": []object{card}, "cursor": object{"next": nil}, "meta": object{"has_more": false, "returned": 1, "as_of": time.Now()}})
 		case "/igsp/v1/sessions":
 			var in map[string]any
-			if json.NewDecoder(r.Body).Decode(&in) != nil || r.Header.Get("Idempotency-Key") == "" || in["lobby_url"] != lobby || in["game_id"] != "game" || in["currency"] != "USD" {
+			if json.NewDecoder(r.Body).Decode(&in) != nil || r.Header.Get("Idempotency-Key") == "" || in["lobby_url"] != lobby || in["game_id"] != "game" || (in["currency"] != "USD" && in["currency"] != "NGN") {
 				t.Error("bad launch payload")
 				w.WriteHeader(400)
 				return
@@ -67,7 +67,7 @@ func (original *suite) testRGS(t *testing.T) {
 		}
 	}))
 	defer provider.Close()
-	c, e := igsp.New(igsp.Config{Operator: op, KeyID: "key", LaunchKey: inbound.Keys["key"], WalletKey: outbound.Keys["key"], Endpoint: provider.URL, API: api, Player: player, Lobby: lobby, TestWallet: true}, provider.Client().Transport)
+	c, e := igsp.New(igsp.Config{Operator: op, KeyID: "key", LaunchKey: inbound.Keys["key"], WalletKey: outbound.Keys["key"], Endpoint: provider.URL, API: api, Player: player, Lobby: lobby, TestWallet: true, TestRates: map[string]string{"USDT/NGN": "1500"}}, provider.Client().Transport)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -88,13 +88,18 @@ func (original *suite) testRGS(t *testing.T) {
 	s.player = s.extraSession(t, user)
 	currency = row(`INSERT INTO currencies(name,code,precision,is_enabled) VALUES('US Dollar','USD',2,true) ON CONFLICT(code) DO UPDATE SET is_enabled=true,precision=2 RETURNING id`)
 	wallet = row("INSERT INTO wallets(user_id,currency_id,type) VALUES($1,$2,'funds') RETURNING id", user, currency)
-	e = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		_, err := ledger.Post(ctx, tx, ledger.Posting{UserID: user, WalletID: wallet, CurrencyID: currency, Amount: 1000, Kind: "deposit", Scope: "cash", WalletType: "funds", Key: "synthetic-funding"}, func(context.Context, pgx.Tx, ledger.Posting, ledger.Result, string) error { return nil })
-		return err
-	})
-	if e != nil {
-		t.Fatal(e)
+	fund := func(wallet, currency, amount int64) {
+		t.Helper()
+		e := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+			_, err := ledger.Post(ctx, tx, ledger.Posting{UserID: user, WalletID: wallet, CurrencyID: currency, Amount: amount, Kind: "deposit", Scope: "cash", WalletType: "funds", Key: fmt.Sprint("synthetic-funding-", wallet)}, func(context.Context, pgx.Tx, ledger.Posting, ledger.Result, string) error { return nil })
+			return err
+		})
+		if e != nil {
+			t.Fatal(e)
+		}
 	}
+	fund(wallet, currency, 1000)
+	ngn := row("INSERT INTO currencies(name,code,precision,is_enabled) VALUES('Naira','NGN',2,true) ON CONFLICT(code) DO UPDATE SET is_enabled=true,precision=2 RETURNING id")
 	const path = "/api/admin/providers/tsada-rgs/"
 	s.request(t, "POST", path+"sync", s.player, nil, 403)
 	s.request(t, "POST", path+"test", s.admin, nil, 200)
@@ -255,5 +260,141 @@ func (original *suite) testRGS(t *testing.T) {
 	detail := s.request(t, "GET", fmt.Sprintf("/api/player/bets/%d", id), s.player, nil, 200)
 	if len(detail["transactions"].([]any)) != 2 {
 		t.Fatal("missing history")
+	}
+
+	// One USD wallet launches NGN without owning an NGN wallet.
+	cross := object{"game_id": game, "currency_id": ngn, "session_type": "real", "wallet_currency_id": currency}
+	start := "/api/player/sessions"
+	s.request(t, "POST", start, s.player, cross, 422)
+	s.exec(t, "INSERT INTO exchange_rates(base_currency_id,quote_currency_id,rate,fetched_at) VALUES($1,$2,1500,now()-interval '2 hours')", currency, ngn)
+	s.request(t, "POST", start, s.player, cross, 422)
+	s.exec(t, "INSERT INTO exchange_rates(base_currency_id,quote_currency_id,rate,fetched_at) VALUES($1,$2,1500,now())", currency, ngn)
+	data := s.request(t, "POST", start, s.player, cross, 201)["data"].(object)
+	if data["wallet_currency"] != "USD" || data["game_currency"] != "NGN" || data["game_per_wallet"] != "1500.000000000000" {
+		t.Fatal("quote mismatch")
+	}
+	extra := <-launches
+	if extra["currency"] != "NGN" || extra["wallet_currency_id"] != nil {
+		t.Fatal("game currency")
+	}
+	base.Player = extra["player_id"].(string)
+	base.Session = extra["session_id"].(string)
+	call(base, 403)
+	base.Currency = "NGN"
+	if call(base, 200).Balance != "15750.00" {
+		t.Fatal("converted opening balance")
+	}
+	debit = base
+	debit.Action = "bet"
+	debit.Type = "bet"
+	debit.Amount = "150.00"
+	debit.ID = "fx-bet"
+	debit.Round = "310"
+	if call(debit, 200).Balance != "15600.00" || call(debit, 200).Balance != "15600.00" {
+		t.Fatal("converted debit")
+	}
+	s.exec(t, "INSERT INTO exchange_rates(base_currency_id,quote_currency_id,rate,fetched_at) VALUES($1,$2,2000,now())", currency, ngn)
+	win = debit
+	win.Action = "win"
+	win.Type = "win"
+	win.Bet = debit.ID
+	win.ID = "fx-win"
+	win.Amount = "750.00"
+	if call(win, 200).Balance != "16350.00" || call(win, 200).Balance != "16350.00" {
+		t.Fatal("quote not pinned")
+	}
+	if row("SELECT count(*) FROM bets WHERE player_id=$1 AND currency_id=$2 AND bet_minor=10 AND payout_minor=50", user, currency) != 1 {
+		t.Fatal("wallet history mismatch")
+	}
+	debit.ID = "fx-debit2"
+	debit.Round = "311"
+	debit.Amount = "100.00"
+	call(debit, 200)
+	s.exec(t, "UPDATE igsp_sessions SET expires=now()-interval '1 minute' WHERE external_id=$1::text::uuid", base.Session)
+	refund = debit
+	refund.Action = "refund"
+	refund.Bet = debit.ID
+	refund.ID = "fx-refund"
+	if call(refund, 200).Balance != "16350.00" || row("SELECT balance_minor FROM wallets WHERE id=$1", wallet) != 1090 {
+		t.Fatal("exact refund after expiry")
+	}
+	debit.ID = "fx-expired"
+	debit.Round = "312"
+	if call(debit, 200).Reason != "SESSION_CLOSED" {
+		t.Fatal("expired session")
+	}
+	// A fresh session sees the updated quote. Fractional wins are carried once.
+	s.request(t, "POST", start, s.player, cross, 201)
+	base.Session = (<-launches)["session_id"].(string)
+	if call(base, 200).Balance != "21800.00" {
+		t.Fatal("fresh quote")
+	}
+	for i := range 2 {
+		debit = base
+		debit.ID = fmt.Sprint("fraction-bet-", i)
+		debit.Round = fmt.Sprint(320 + i)
+		debit.Action = "bet"
+		debit.Type = "bet"
+		debit.Amount = "200.00"
+		call(debit, 200)
+		win = debit
+		win.ID = fmt.Sprint("fraction-win-", i)
+		win.Bet = debit.ID
+		win.Action = "win"
+		win.Type = "win"
+		win.Amount = "10.00"
+		if r := call(win, 200); r.Status != "applied" || r != call(win, 200) {
+			t.Fatal("fractional credit")
+		}
+	}
+	if row("SELECT balance_minor FROM wallets WHERE id=$1", wallet) != 1071 {
+		t.Fatal("incorrect fractional carry")
+	}
+
+	// The same game and player using another funds wallet get a separate RGS
+	// resume identity. The wallet's six decimals never cross the provider API.
+	usdt := row("INSERT INTO currencies(name,code,precision,is_enabled) VALUES('Test USDT','USDT',6,true) ON CONFLICT(code) DO UPDATE SET is_enabled=true,precision=6 RETURNING id")
+	cross["wallet_currency_id"] = usdt
+	s.request(t, "POST", start, s.player, cross, 422)
+	other := row("INSERT INTO wallets(user_id,currency_id,type) VALUES($1,$2,'funds') RETURNING id", user, usdt)
+	fund(other, usdt, 1000000)
+	data = s.request(t, "POST", start, s.player, cross, 201)["data"].(object)
+	next := <-launches
+	if data["wallet_currency"] != "USDT" || next["player_id"] == base.Player || next["currency"] != "NGN" {
+		t.Fatal("wallet identity reused")
+	}
+	base.Session = next["session_id"].(string)
+	call(base, 403)
+	base.Player = next["player_id"].(string)
+	if call(base, 200).Balance != "1500.00" {
+		t.Fatal("USDT balance")
+	}
+	debit = base
+	debit.Action = "bet"
+	debit.Type = "bet"
+	debit.Amount = "150.00"
+	debit.ID = "usdt-bet"
+	debit.Round = "330"
+	if call(debit, 200).Balance != "1350.00" || row("SELECT balance_minor FROM wallets WHERE id=$1", other) != 900000 || row("SELECT balance_minor FROM wallets WHERE id=$1", wallet) != 1071 {
+		t.Fatal("wrong settlement wallet")
+	}
+
+	// Reopen the same NGN game with USD while the USDT round is still open.
+	cross["wallet_currency_id"] = currency
+	s.request(t, "POST", start, s.player, cross, 201)
+	reopened := <-launches
+	if reopened["player_id"] != extra["player_id"] {
+		t.Fatal("USD resume identity changed")
+	}
+	win = debit
+	win.Action, win.Type, win.Bet, win.ID, win.Amount = "win", "win", debit.ID, "usdt-win", "300.00"
+	wrong := win
+	wrong.Player = reopened["player_id"].(string)
+	wrong.Session = reopened["session_id"].(string)
+	call(wrong, 409)
+	wrong.Action, wrong.Type, wrong.Amount, wrong.ID = "refund", "bet", debit.Amount, "wrong-refund"
+	call(wrong, 409)
+	if call(win, 200).Balance != "1650.00" || row("SELECT balance_minor FROM wallets WHERE id=$1", other) != 1100000 || row("SELECT balance_minor FROM wallets WHERE id=$1", wallet) != 1071 {
+		t.Fatal("open round did not settle against its original USDT wallet")
 	}
 }

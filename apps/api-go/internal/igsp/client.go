@@ -19,18 +19,23 @@ const Prefix = "/igsp/v1/"
 var ID = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
 var ErrPeer = errors.New("invalid or unavailable Tsada RGS connection")
 
+var testPair = regexp.MustCompile(`^[A-Z0-9]{2,10}/[A-Z]{3}$`)
+var testPrice = regexp.MustCompile(`^(0|[1-9][0-9]{0,11})(\.[0-9]{1,12})?$`)
+
 type Config struct {
-	Operator   string `json:"operator"`
-	KeyID      string `json:"key_id"`
-	LaunchKey  []byte `json:"launch_key"`
-	WalletKey  []byte `json:"wallet_key"`
-	Endpoint   string `json:"endpoint"`
-	API        string `json:"api_origin"`
-	Player     string `json:"player_origin"`
-	Lobby      string `json:"lobby_url"`
-	TestWallet bool   `json:"test_wallet"`
+	TestRates  map[string]string `json:"test_rates,omitempty"`
+	Operator   string            `json:"operator"`
+	KeyID      string            `json:"key_id"`
+	LaunchKey  []byte            `json:"launch_key"`
+	WalletKey  []byte            `json:"wallet_key"`
+	Endpoint   string            `json:"endpoint"`
+	API        string            `json:"api_origin"`
+	Player     string            `json:"player_origin"`
+	Lobby      string            `json:"lobby_url"`
+	TestWallet bool              `json:"test_wallet"`
 }
 type Client struct {
+	TestRates                                     map[string]string
 	Operator, KeyID, Endpoint, API, Player, Lobby string
 	TestWallet                                    bool
 	outbound, inbound                             Profile
@@ -70,10 +75,18 @@ func New(c Config, transport http.RoundTripper) (*Client, error) {
 			return nil, ErrPeer
 		}
 	}
+	for pair, price := range c.TestRates {
+		if !testPair.MatchString(pair) || !testPrice.MatchString(price) || strings.Trim(price, "0.") == "" {
+			return nil, ErrPeer
+		}
+	}
 	profile := func(direction string, key []byte) Profile {
 		return Profile{Tag: "sandbox." + c.Operator + "." + direction, Keys: map[string][]byte{c.KeyID: key}}
 	}
-	return &Client{c.Operator, c.KeyID, c.Endpoint, c.API, c.Player, c.Lobby, c.TestWallet, profile("launch", c.LaunchKey), profile("wallet", c.WalletKey), &http.Client{Timeout: 5 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{
+		TestRates: c.TestRates, Operator: c.Operator, KeyID: c.KeyID, Endpoint: c.Endpoint, API: c.API, Player: c.Player, Lobby: c.Lobby, TestWallet: c.TestWallet,
+		outbound: profile("launch", c.LaunchKey), inbound: profile("wallet", c.WalletKey),
+		transport: &http.Client{Timeout: 5 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 func (c *Client) Verify(r *http.Request, store Nonces) error {

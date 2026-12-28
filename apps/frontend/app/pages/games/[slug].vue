@@ -8,6 +8,9 @@ import { useSeoMeta } from '~/composables/useSeoMeta'
 import { gameImageSrcset, resolveGameImageUrl } from '~/utils/gameImage'
 import { ref, computed, defineAsyncComponent, nextTick, onBeforeUnmount, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { isTsadaDemo } from '../../../shared/tsadaDemo'
+import { preferredGameCurrency } from '~/utils/gameCurrency'
+import GameWallet from '~/components/game/GameWallet.vue'
 import { usePlayerWallets } from '~/composables/usePlayerWallets'
 import type { GameLaunch } from '~/utils/gameExit'
 import type { GameImage } from '~/utils/gameImage'
@@ -62,6 +65,7 @@ const autoStart = route.redirectedFrom?.name !== 'game-play'
 const router = useRouter()
 const { fetchWallets, selectedWallet } = usePlayerWallets()
 const { isAuthenticated, token } = usePlayerAuth()
+const walletCurrencyId = ref<number>()
 const selectedCurrencyId = ref<number | null>(null)
 const launchButtons = ref<HTMLElement>()
 const fullscreenKey = 'tsada.game.fullscreen'
@@ -164,7 +168,11 @@ const availableCurrencies = computed(() => {
 })
 
 watch([availableCurrencies, () => selectedWallet.value?.currency_id], ([currencies, preferred]) => {
-  selectedCurrencyId.value = currencies.find(item => item.id === preferred)?.id ?? currencies[0]?.id ?? null
+  const isRgs = !!gameData.value?.data.rgs
+  if (!isRgs || !currencies.some(item => item.id === selectedCurrencyId.value)) {
+    selectedCurrencyId.value = preferredGameCurrency(currencies, preferred, isRgs && isTsadaDemo(location.hostname))
+  }
+  walletCurrencyId.value ??= preferred
 }, { immediate: true })
 
 const rgs = computed(() => gameData.value?.data?.rgs)
@@ -207,6 +215,7 @@ function endSession() {
 watch(playing, active => { if (!active) endSession() })
 onBeforeUnmount(endSession)
 watch(token, () => {
+  walletCurrencyId.value = undefined
   if (playing.value) router.back()
   else launch.value = null
 })
@@ -215,10 +224,12 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
   if (launch.value || !gameData.value?.data || !currency.value) return
   if (sessionType === 'real' && (!isAuthenticated.value || !walletMode.value)) return
   if (sessionType === 'demo' && !demoMode.value) return
+  if (sessionType === 'real' && rgs.value && !walletCurrencyId.value) return
 
   launch.value = {
     gameId: gameData.value.data.id, name: gameData.value.data.name,
     currencyId: currency.value.id, currency: currency.value.code,
+    walletCurrencyId: sessionType === 'real' && rgs.value ? walletCurrencyId.value : undefined,
     sessionType, entryPoint, rgs: !!rgs.value, fullscreen: fullscreen.value, cover: gameImageUrl.value,
   }
   sessionError.value = ''
@@ -241,7 +252,7 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
     <section v-else-if="gameData" :class="desktop ? 'desktop-game' : 'grid items-center gap-5 md:grid-cols-[1.4fr_1fr] md:gap-8 lg:gap-12'">
       <DesktopPlayer
         v-if="desktop" :game="gameData.data" :cover="gameImageUrl"
-        :currencies="availableCurrencies" :preferred-currency="selectedCurrencyId"
+        v-model:wallet-currency="walletCurrencyId" :currencies="availableCurrencies" :preferred-currency="selectedCurrencyId"
         :demo-available="demoMode" :wallet-available="walletMode"
         :entry-point="entryPoint" :auto-start="autoStart"
       />
@@ -270,15 +281,16 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
         </div>
 
         <div v-if="!desktop && (walletMode || demoMode)" class="options mt-5 border-t border-slate-800 pt-4">
+          <GameWallet v-if="rgs && isAuthenticated && walletMode" v-model="walletCurrencyId" :disabled="!!launch" />
           <div class="flex items-center justify-between gap-3 text-sm">
             <template v-if="availableCurrencies.length > 1">
-              <label for="currency" class="text-slate-300">Currency</label>
+              <label for="currency" class="text-slate-300">Game currency</label>
               <select id="currency" v-model="selectedCurrencyId" :disabled="!!launch" class="min-h-11 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 text-base">
                 <option v-for="item in availableCurrencies" :key="item.id" :value="item.id">{{ item.code }} · {{ item.name }}</option>
               </select>
             </template>
             <template v-else-if="currency">
-              <span class="text-slate-400">Currency</span>
+              <span class="text-slate-400">Game currency</span>
               <span class="text-right font-medium">{{ currency.name }} ({{ currency.code }})</span>
             </template>
             <span v-else class="text-slate-300">No currencies available</span>
@@ -293,11 +305,11 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
               value="real"
               class="launch primary flex-auto"
               type="button"
-              :disabled="!currency || !!launch"
+              :disabled="!currency || !!launch || (!!rgs && !walletCurrencyId)"
               @click="startSession('real')"
             >
               <IconPlayerPlayFilled :size="18" aria-hidden="true" />
-              {{ launch?.sessionType === 'real' ? 'Starting…' : 'Play' }}
+              {{ launch?.sessionType === 'real' ? 'Starting…' : rgs ? 'Play with test funds' : 'Play' }}
             </button>
             <button
               v-if="demoMode"

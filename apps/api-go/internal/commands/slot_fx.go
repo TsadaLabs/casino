@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math/big"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -51,19 +50,15 @@ func (s apiService) slotRates(ctx context.Context, w *slotWallet, code string) e
 	return nil
 }
 func slotConvert(amount int64, from, to int, rate string) (int64, error) {
-	if from < 0 || to < 0 || from > 24 || to > 24 || amount < 0 {
-		return 0, slotConflict
-	}
 	n, ok := decimalValue(rate)
-	if !ok || n.Sign() <= 0 {
+	if !ok {
 		return 0, slotConflict
 	}
-	scale := func(precision int) *big.Int {
-		return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(precision)), nil)
+	exact, err := scaledAmount(amount, from, to, n)
+	if err != nil {
+		return 0, err
 	}
-	n.Mul(n, new(big.Rat).SetInt64(amount))
-	n.Mul(n, new(big.Rat).SetFrac(scale(to), scale(from)))
-	return strconv.ParseInt(n.FloatString(0), 10, 64)
+	return strconv.ParseInt(exact.FloatString(0), 10, 64)
 }
 func (w slotWallet) presented() (json.Number, error) {
 	if w.ReturnRate == "" {

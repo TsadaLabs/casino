@@ -7,6 +7,7 @@ const props = defineProps<{
   name: string
   mode: string
   currency: string
+  rate?: string
   url?: string
   cover: string | null
   error: string
@@ -42,6 +43,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="player flex min-h-0 flex-1 flex-col" :class="{ expanded }" @keydown.esc="resize(false)">
+    <p v-if="rate && !expanded" class="pb-1 text-center text-xs text-slate-300">{{ rate }}</p>
     <div v-if="!url" class="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
       <img v-if="cover" :src="cover" alt="" class="max-h-[25dvh] max-w-full rounded-xl object-contain">
       <template v-if="error">

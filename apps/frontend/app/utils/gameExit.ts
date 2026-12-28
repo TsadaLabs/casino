@@ -2,6 +2,7 @@ export type GameLaunch = {
   gameId: number
   name: string
   currencyId: number
+  walletCurrencyId?: number
   currency: string
   sessionType: 'demo' | 'real'
   entryPoint: string
@@ -11,7 +12,7 @@ export type GameLaunch = {
 }
 
 export type GameSessionResponse = {
-  data: { redirect_url: string, presentation?: 'iframe' | 'redirect', player_origin?: string }
+  data: { redirect_url: string, presentation?: 'iframe' | 'redirect', player_origin?: string, game_per_wallet?: string, wallet_currency?: string, game_currency?: string }
 }
 
 export function gameOrigin(value: string): string | null {

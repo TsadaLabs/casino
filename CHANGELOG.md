@@ -4,6 +4,16 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-28
+
+### Separate game and wallet currencies
+
+- Players can choose a Tsada RGS game currency independently of their test funds wallet on desktop and mobile. Signed-in players launch explicitly after choosing their currencies.
+- The casino pins the quote at launch, keeps the original wallet for open rounds, carries fractional winnings and refunds the exact debit. Missing or stale quotes block new converted sessions.
+- Enable compatible game currencies such as NGN and sync the assigned games. See [sandbox setup](docs/igsp.md) for quote sources and rounding.
+- The main database applies migration 013. Stop previous API instances during the upgrade and retain the operator backup for recovery. Existing same-currency sessions keep their player identifiers.
+- Reserve the browser scrollbar gutter to keep the player site header aligned during navigation.
+
 ## 0.7.4 - 2026-12-28
 
 ### Desktop game launch

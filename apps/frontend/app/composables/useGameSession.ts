@@ -3,14 +3,15 @@ import { onBeforeUnmount, ref } from 'vue'
 import { config } from '~/config'
 import { useCountryBlocking } from './useCountryBlocking'
 import { usePlayerAuth } from './usePlayerAuth'
+import { sessionRate } from '~/utils/gameCurrency'
 import { gameOrigin, type GameLaunch, type GameSessionResponse } from '~/utils/gameExit'
 
-type SessionRequest = Pick<GameLaunch, 'gameId' | 'currencyId' | 'sessionType' | 'entryPoint' | 'rgs'>
+type SessionRequest = Pick<GameLaunch, 'gameId' | 'currencyId' | 'walletCurrencyId' | 'sessionType' | 'entryPoint' | 'rgs'>
 
 export function useGameSession() {
   const { authHeader, isAuthenticated } = usePlayerAuth()
   const { blockFromError } = useCountryBlocking()
-  const session = ref<{ url: string, origin: string | null, redirect: boolean }>()
+  const session = ref<{ url: string, origin: string | null, redirect: boolean, rate: string }>()
   const error = ref('')
   const pending = ref(false)
   let current: AbortController | undefined
@@ -25,7 +26,7 @@ export function useGameSession() {
 
   onBeforeUnmount(clear)
 
-  async function start({ gameId, currencyId, sessionType, entryPoint, rgs }: SessionRequest) {
+  async function start({ gameId, currencyId, walletCurrencyId, sessionType, entryPoint, rgs }: SessionRequest) {
     clear()
     const guest = !isAuthenticated.value
     if (guest && sessionType === 'real') {
@@ -45,6 +46,7 @@ export function useGameSession() {
         headers: guest ? undefined : authHeader.value,
         body: {
           game_id: gameId, currency_id: currencyId, session_type: sessionType, device,
+          wallet_currency_id: rgs && sessionType === 'real' ? walletCurrencyId : undefined,
           entry_point: entryPoint,
         },
       })
@@ -56,10 +58,13 @@ export function useGameSession() {
         return
       }
       // One-time launch URLs can redirect to a separate trusted player origin.
-      session.value = { url, redirect: data.presentation === 'redirect', origin: gameOrigin(data.player_origin ?? launchOrigin) }
+      session.value = {
+        url, redirect: data.presentation === 'redirect', origin: gameOrigin(data.player_origin ?? launchOrigin),
+        rate: sessionRate(data.game_currency, data.wallet_currency, data.game_per_wallet),
+      }
     } catch (cause: any) {
       if (request.signal.aborted || blockFromError(cause)) return
-      error.value = cause?.data?.message ?? 'Failed to create game session.'
+      error.value = cause?.data?.errors?.wallet_currency_id?.[0] ?? cause?.data?.message ?? 'Failed to create game session.'
     } finally {
       if (current === request) pending.value = false
     }

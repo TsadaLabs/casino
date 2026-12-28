@@ -28,17 +28,18 @@ type apiService struct {
 type fields map[string]any
 
 type launchRequest struct {
-	provider    string
-	user        *int64
-	email       *string
-	currency    string
-	GameID      int64  `json:"game_id"`
-	CurrencyID  int64  `json:"currency_id"`
-	SessionType string `json:"session_type"`
-	Language    string `json:"language"`
-	Device      string `json:"device"`
-	ReturnURL   string `json:"return_url"`
-	EntryPoint  string `json:"entry_point"`
+	provider         string
+	user             *int64
+	email            *string
+	currency         string
+	WalletCurrencyID *int64 `json:"wallet_currency_id"`
+	GameID           int64  `json:"game_id"`
+	CurrencyID       int64  `json:"currency_id"`
+	SessionType      string `json:"session_type"`
+	Language         string `json:"language"`
+	Device           string `json:"device"`
+	ReturnURL        string `json:"return_url"`
+	EntryPoint       string `json:"entry_point"`
 }
 
 func send(w http.ResponseWriter, status int, data fields) {
@@ -138,9 +139,13 @@ func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "currency_id", "Selected currency is not available for this game.")
 		return
 	}
+	if in.WalletCurrencyID != nil && (in.SessionType != "real" || *in.WalletCurrencyID <= 0) {
+		invalid(w, "wallet_currency_id", "Select a valid funds wallet for wallet play.")
+		return
+	}
 	if in.user != nil {
 		var active, funds bool
-		err = s.main.QueryRow(ctx, `SELECT g.is_active,c.code,EXISTS(SELECT 1 FROM wallets WHERE user_id=$3 AND currency_id=c.id AND type='funds') FROM games g CROSS JOIN currencies c WHERE g.id=$1 AND c.id=$2`, in.GameID, in.CurrencyID, *in.user).Scan(&active, &in.currency, &funds)
+		err = s.main.QueryRow(ctx, `SELECT g.is_active,c.code,EXISTS(SELECT 1 FROM wallets WHERE user_id=$3 AND currency_id=coalesce($4::bigint,c.id) AND type='funds') FROM games g CROSS JOIN currencies c WHERE g.id=$1 AND c.id=$2`, in.GameID, in.CurrencyID, *in.user, in.WalletCurrencyID).Scan(&active, &in.currency, &funds)
 		if err != nil {
 			fail(w, err)
 			return
@@ -150,7 +155,11 @@ func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if in.SessionType == "real" && !funds {
-			invalid(w, "currency_id", "User has no funds wallet for selected currency.")
+			field := "currency_id"
+			if in.WalletCurrencyID != nil {
+				field = "wallet_currency_id"
+			}
+			invalid(w, field, "User has no funds wallet for selected currency.")
 			return
 		}
 	}
@@ -166,6 +175,10 @@ func (s apiService) launch(w http.ResponseWriter, r *http.Request) {
 	}
 	if rgs {
 		s.launchRGS(w, r, in)
+		return
+	}
+	if in.WalletCurrencyID != nil {
+		invalid(w, "wallet_currency_id", "This provider does not accept a separate wallet selection.")
 		return
 	}
 	key, err := s.slotKey(ctx)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"golang.org/x/text/language"
+	"math/big"
 	"net/http"
 	"slices"
 	"strings"
@@ -29,6 +30,9 @@ func (s apiService) launchRGS(w http.ResponseWriter, r *http.Request, in launchR
 	var session int64
 	var external, player string
 	var game igsp.Card
+	var walletCode string
+	rate, source := "1", "identity"
+	precision := 2
 	err := pgx.BeginFunc(ctx, s.main, func(tx pgx.Tx) error {
 		var raw []byte
 		if e := tx.QueryRow(ctx, `SELECT i.card::text,cur.code FROM igsp_games i JOIN games g ON g.id=i.game_id AND g.provider_id=i.provider_id
@@ -48,10 +52,24 @@ func (s apiService) launchRGS(w http.ResponseWriter, r *http.Request, in launchR
 		}
 		var wallet *int64
 		if !demo {
-			if e := tx.QueryRow(ctx, "SELECT id FROM wallets WHERE user_id=$1 AND currency_id=$2 AND type='funds'", *in.user, in.CurrencyID).Scan(&wallet); e != nil {
+			walletCurrency := in.CurrencyID
+			if in.WalletCurrencyID != nil {
+				walletCurrency = *in.WalletCurrencyID
+			}
+			if e := tx.QueryRow(ctx, "SELECT w.id,c.code,c.precision FROM wallets w JOIN currencies c ON c.id=w.currency_id WHERE w.user_id=$1 AND w.currency_id=$2 AND w.type='funds' AND c.is_enabled FOR SHARE OF w,c", *in.user, walletCurrency).Scan(&wallet, &walletCode, &precision); e != nil {
 				return e
 			}
-			if e := tx.QueryRow(ctx, `INSERT INTO igsp_players(operator,user_id) VALUES($1,$2) ON CONFLICT(operator,user_id) DO UPDATE SET user_id=excluded.user_id RETURNING external_id::text`, c.Operator, *in.user).Scan(&player); e != nil {
+			var e error
+			rate, source, e = gameRate(ctx, tx, c, walletCurrency, in.CurrencyID, walletCode, in.currency)
+			if e != nil {
+				return e
+			}
+			scope := int64(0)
+			if walletCurrency != in.CurrencyID {
+				scope = *wallet
+			}
+			if e := tx.QueryRow(ctx, `INSERT INTO igsp_players(operator,user_id,wallet_scope) VALUES($1,$2,$3)
+ ON CONFLICT(operator,user_id,wallet_scope) DO UPDATE SET user_id=excluded.user_id RETURNING external_id::text`, c.Operator, *in.user, scope).Scan(&player); e != nil {
 				return e
 			}
 		}
@@ -59,9 +77,13 @@ func (s apiService) launchRGS(w http.ResponseWriter, r *http.Request, in launchR
  VALUES($1,$2,$3,'','pending',now(),now(),$4) RETURNING id`, in.GameID, in.CurrencyID, in.SessionType, in.user).Scan(&session); e != nil {
 			return e
 		}
-		return tx.QueryRow(ctx, `INSERT INTO igsp_sessions(session_id,operator,player_id,game,wallet_id,country,currency)
- VALUES($1,$2,nullif($3,'')::uuid,$4,$5,$6,$7) RETURNING external_id::text`, session, c.Operator, player, game.ID, wallet, country, in.currency).Scan(&external)
+		return tx.QueryRow(ctx, `INSERT INTO igsp_sessions(session_id,operator,player_id,game,wallet_id,country,currency,wallet_precision,wallet_per_game,rate_source)
+ VALUES($1,$2,nullif($3,'')::uuid,$4,$5,$6,$7,$8,$9,$10) RETURNING external_id::text`, session, c.Operator, player, game.ID, wallet, country, in.currency, precision, rate, source).Scan(&external)
 	})
+	if errors.Is(err, errNoGameRate) {
+		invalid(w, "wallet_currency_id", "No current exchange rate for this wallet and game currency. Choose another pair.")
+		return
+	}
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, igsp.ErrPeer) {
 		send(w, 403, fields{"message": "Game unavailable for this country, device or currency."})
 		return
@@ -95,7 +117,16 @@ func (s apiService) launchRGS(w http.ResponseWriter, r *http.Request, in launchR
 		send(w, 502, fields{"message": out.message, "error_code": out.code, "error_id": incident})
 		return
 	}
-	send(w, 201, fields{"data": fields{"redirect_url": launch.URL, "presentation": launch.Presentation, "player_origin": c.Player}})
+	data := fields{"redirect_url": launch.URL, "presentation": launch.Presentation, "player_origin": c.Player}
+	if !demo {
+		data["wallet_currency"] = walletCode
+		data["game_currency"] = in.currency
+		if source != "identity" {
+			r, _ := new(big.Rat).SetString(rate)
+			data["game_per_wallet"] = r.Inv(r).FloatString(12)
+		}
+	}
+	send(w, 201, fields{"data": data})
 }
 
 func countryPatternRGS(code string) bool {
