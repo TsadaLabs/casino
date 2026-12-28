@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconChevronLeft, IconMinimize, IconX } from '@tabler/icons-vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGameView } from '~/composables/useGameView'
 import { isGameExit } from '~/utils/gameExit'
 
@@ -8,7 +8,10 @@ const props = defineProps<{
   name: string
   mode: string
   currency: string
-  url: string
+  url?: string
+  cover: string | null
+  error: string
+  initialExpanded: boolean
   origin: string | null
 }>()
 const emit = defineEmits<{ lobby: [], close: [] }>()
@@ -16,11 +19,7 @@ const view = useGameView()
 const frame = ref<HTMLIFrameElement>()
 const restore = ref<HTMLButtonElement>()
 const expanded = computed(() => view.value?.expanded)
-const landscape = window.matchMedia('(orientation: landscape) and (max-height: 480px)')
-
-function onRotation() {
-  if (view.value) view.value.expanded = landscape.matches
-}
+watch(frame, el => el?.focus({ preventScroll: true }), { flush: 'post' })
 
 function onMessage(event: MessageEvent) {
   if (isGameExit(event, frame.value?.contentWindow ?? null, props.origin)) emit('lobby')
@@ -35,18 +34,15 @@ function resize(expand: boolean) {
 onMounted(() => {
   view.value = {
     currency: props.currency,
-    expanded: landscape.matches,
+    expanded: props.initialExpanded,
     close: () => emit('close'),
     lobby: () => emit('lobby'),
     expand: () => resize(true),
   }
-  landscape.addEventListener('change', onRotation)
   window.addEventListener('message', onMessage)
-  nextTick(() => frame.value?.focus({ preventScroll: true }))
 })
 
 onBeforeUnmount(() => {
-  landscape.removeEventListener('change', onRotation)
   window.removeEventListener('message', onMessage)
   view.value = null
 })
@@ -73,7 +69,19 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </header>
+    <div v-if="!url" class="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
+      <img v-if="cover" :src="cover" alt="" class="max-h-[25dvh] max-w-full rounded-xl object-contain">
+      <template v-if="error">
+        <p role="alert" class="text-sm text-rose-300">{{ error }}</p>
+        <button class="min-h-11 rounded-xl bg-slate-800 px-5 font-semibold" type="button" @click="emit('close')">Back to game details</button>
+      </template>
+      <p v-else role="status" class="flex items-center gap-2 font-medium">
+        <span class="size-4 rounded-full border-2 border-emerald-400 border-t-transparent motion-safe:animate-spin" aria-hidden="true"></span>
+        Starting {{ name }}…
+      </p>
+    </div>
     <iframe
+      v-else
       ref="frame"
       :src="url"
       :title="name + ' · ' + mode + ' · ' + currency"

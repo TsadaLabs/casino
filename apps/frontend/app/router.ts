@@ -13,7 +13,12 @@ const routes: RouteRecordRaw[] = [
   ...publicPages,
   { path: '/categories/:slug', component: () => import('./pages/categories/[slug].vue') },
   { path: '/publishers/:slug', component: () => import('./pages/publishers/[slug].vue') },
-  { path: '/games/:slug', name: 'game', component: () => import('./pages/games/[slug].vue') },
+  {
+    path: '/games/:slug', name: 'game', component: () => import('./pages/games/[slug].vue'),
+    children: [
+      { path: 'play', name: 'game-play', component: () => import('./pages/games/play.vue') },
+    ],
+  },
   { path: '/login', component: () => import('./pages/login.vue'), meta: { title: 'Login' } },
   { path: '/register', component: () => import('./pages/register.vue'), meta: { title: 'Register' } },
   { path: '/reset-password', redirect: '/login' },
@@ -44,6 +49,10 @@ export function playerRouter(history: RouterHistory) {
     }
   })
   router.beforeEach(async (to, from) => {
+    // A fresh document has no pending launch. Never start a session from a link or reload.
+    if (to.name === 'game-play' && (from.name !== 'game' || from.params.slug !== to.params.slug)) {
+      return { name: 'game', params: { slug: to.params.slug }, replace: true }
+    }
     if (to.name === 'game' && from.matched.length) to.meta.gameSource = from.path
     if (!to.meta.account) return
     const { isAuthenticated, refreshPlayer } = usePlayerAuth()

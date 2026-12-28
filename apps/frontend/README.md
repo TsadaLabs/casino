@@ -25,6 +25,14 @@ The last command boots the release images with disposable data. It checks static
 
 When tracking is configured, the player records anonymous visits after the country check. The API accepts only the configured player origin, limits requests per IP and records allowlisted attribution fields and the referring origin. The browser uses host-only visitor and session cookies. OAuth callbacks skip tracking. The separate internal bootstrap endpoint still requires its internal token.
 
+## Game navigation
+
+Play and Demo push `/games/:slug/play` from the game details page. Only an explicit launch supplies the in-memory request. The player creates one session and keeps the provider URL out of Vue Router history and web storage. A provider that requires top-level navigation replaces the play route with its launch URL.
+
+Back and Close return to details with the chosen currency. Forward, reload and direct visits never create a session. If a provider adds its own browser history entries inside the iframe, the browser can traverse those first. The casino does not intercept swipe gestures.
+
+Fullscreen expands the game within the browser viewport. The default is on for narrow screens and short landscape windows. The card saves the choice on the device when storage is available. Expanding or restoring during play affects only the current display and never replaces the iframe.
+
 ## Cloudflare
 
 The [example Cache Rules](../../infra/cloudflare/player-cache-rules.json) target separate player, API and WebSocket hostnames. Replace the example names with the installation's public hostnames. Use proxied DNS and preserve the original host. Merge these rules into the existing zone's `http_request_cache_settings` phase after reviewing rule order. Keep the other zone rules intact. See [Cloudflare Cache Rules](https://developers.cloudflare.com/cache/how-to/cache-rules/create-api/).

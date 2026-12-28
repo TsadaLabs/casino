@@ -17,7 +17,8 @@ const { isBlocked } = useCountryBlocking()
       <button class="font-medium text-amber-400" type="button" @click="logoutWarning = false">Dismiss</button>
     </div>
     <MainLayout>
-      <RouterView :key="$route.path" />
+      <!-- Keep the selected currency and the pending launch in the parent game page. -->
+      <RouterView :key="$route.matched[0]?.name === 'game' ? 'game:' + $route.params.slug : $route.path" />
     </MainLayout>
   </template>
 </template>

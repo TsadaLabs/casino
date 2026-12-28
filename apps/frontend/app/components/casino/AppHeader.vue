@@ -99,9 +99,9 @@ onMounted(async () => {
       <div class="flex shrink-0 items-center gap-2">
         <slot />
         <template v-if="isHydrated && isAuthenticated">
-          <span v-if="gameCurrency" class="text-sm font-semibold text-emerald-300">{{ gameCurrency }}</span>
-          <div v-else class="flex items-stretch rounded-lg border border-slate-700 bg-slate-950/70">
-            <PlayerBalance embedded />
+          <div class="flex items-stretch rounded-lg border border-slate-700 bg-slate-950/70">
+            <span v-if="gameCurrency" class="self-center pl-3 text-sm font-semibold text-emerald-300">{{ gameCurrency }}</span>
+            <PlayerBalance v-else embedded />
             <button
               type="button"
               class="flex w-10 items-center justify-center px-3 py-1.5 text-emerald-300 transition hover:bg-slate-800/70 hover:text-emerald-200"

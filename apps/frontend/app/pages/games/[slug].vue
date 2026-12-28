@@ -2,18 +2,14 @@
 import { IconPlayerPlayFilled } from '@tabler/icons-vue'
 import { trackFavorite } from '~/composables/useGameFavorites'
 import SaveGame from '~/components/game/SaveGame.vue'
-import GamePlayer from '~/components/casino/GamePlayer.vue'
-import { ofetch } from 'ofetch'
-import { config } from '~/config'
 import { usePlayerAuth } from '~/composables/usePlayerAuth'
-import { useCountryBlocking } from '~/composables/useCountryBlocking'
 import { usePublicData } from '~/composables/usePublicData'
 import { useSeoMeta } from '~/composables/useSeoMeta'
 import { gameImageSrcset, resolveGameImageUrl } from '~/utils/gameImage'
 import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { usePlayerWallets } from '~/composables/usePlayerWallets'
-import { gameOrigin, type GameSessionResponse } from '~/utils/gameExit'
+import type { GameLaunch } from '~/utils/gameExit'
 import type { GameImage } from '~/utils/gameImage'
 
 type GameItem = {
@@ -61,20 +57,29 @@ type GameShowResponse = {
 const route = useRoute()
 const router = useRouter()
 const { fetchWallets, selectedWallet } = usePlayerWallets()
-const { isAuthenticated, authHeader } = usePlayerAuth()
-const { blockFromError } = useCountryBlocking()
+const { isAuthenticated, token } = usePlayerAuth()
 const selectedCurrencyId = ref<number | null>(null)
-type SessionType = 'demo' | 'real'
-const launching = ref<SessionType | null>(null)
-const sessionError = ref('')
-const session = ref<{ url: string, origin: string | null, mode: string, currency: string } | null>(null)
 const launchButtons = ref<HTMLElement>()
-let lastMode: SessionType = 'demo'
-const request = new AbortController()
+const fullscreenKey = 'tsada.game.fullscreen'
+const fullscreen = ref(initialFullscreen())
 
-const slug = computed(() => String(route.params.slug ?? ''))
+function initialFullscreen() {
+  try {
+    const saved = localStorage.getItem(fullscreenKey)
+    if (saved === 'true' || saved === 'false') return saved === 'true'
+  } catch { /* Storage can be unavailable in private browsing. */ }
+  return window.matchMedia('(max-width: 767px), (orientation: landscape) and (max-height: 480px)').matches
+}
 
-const { data: gameData, pending, error } = usePublicData<GameShowResponse>(() => `/api/public/games/${encodeURIComponent(slug.value)}`)
+function rememberFullscreen() {
+  try {
+    localStorage.setItem(fullscreenKey, String(fullscreen.value))
+  } catch { /* Keep this page's selection. */ }
+}
+
+// The parent is keyed by slug. Leaving the player must not refetch or reset this card.
+const slug = String(route.params.slug)
+const { data: gameData, pending, error } = usePublicData<GameShowResponse>(`/api/public/games/${encodeURIComponent(slug)}`)
 
 const navigation = router.options.history.state
 const fromHome = route.meta.gameSource === '/'
@@ -146,7 +151,7 @@ const gameSeoTitle = computed(() => {
 })
 
 useSeoMeta({
-  title: () => gameSeoTitle.value,
+  title: () => route.name === 'game-play' ? gameData.value?.data.name ?? 'Game' : gameSeoTitle.value,
   ogTitle: () => gameSeoTitle.value,
 })
 
@@ -175,97 +180,56 @@ const walletMode = computed(() => !rgs.value || rgs.value.test_wallet)
 const demoMode = computed(() => !rgs.value || rgs.value.has_demo)
 const currency = computed(() => availableCurrencies.value.find(item => item.id === selectedCurrencyId.value))
 
-function endSession() {
-  if (!session.value) return
-  session.value = null
-  if (isAuthenticated.value) void fetchWallets().catch(() => undefined)
-}
+// Only a click on this card can authorize the child route. Keep all launch state in memory.
+const launch = ref<GameLaunch | null>(null)
+const sessionError = ref('')
+const playing = computed(() => route.name === 'game-play')
 
-function closeToDetails() {
-  endSession()
-  nextTick(() => launchButtons.value?.querySelector<HTMLButtonElement>(`button[value="${lastMode}"]`)?.focus())
-}
-
-function exitToLobby() {
-  endSession()
-  void router.replace('/')
-}
-
-onBeforeUnmount(() => {
-  request.abort()
-  endSession()
+onBeforeRouteUpdate(to => {
+  // Cancel Forward to an expired entry without adding a duplicate details entry.
+  if (to.name === 'game-play' && !launch.value) return false
 })
 
-const startSession = async (sessionType: SessionType) => {
-  if (launching.value || session.value) return
-  const game = gameData.value?.data
-  const selected = currency.value
-  if (!game || !selected) {
-    sessionError.value = 'Please select a currency.'
-    return
+function endSession() {
+  if (!launch.value) return
+  const mode = launch.value.sessionType
+  launch.value = null
+  if (isAuthenticated.value) void fetchWallets().catch(() => undefined)
+  if (route.name === 'game') {
+    nextTick(() => launchButtons.value?.querySelector<HTMLButtonElement>(`button[value="${mode}"]`)?.focus({ preventScroll: true }))
   }
+}
+
+watch(playing, active => { if (!active) endSession() })
+onBeforeUnmount(endSession)
+watch(token, () => {
+  if (playing.value) router.back()
+  else launch.value = null
+})
+
+async function startSession(sessionType: GameLaunch['sessionType']) {
+  if (launch.value || !gameData.value?.data || !currency.value) return
   if (sessionType === 'real' && (!isAuthenticated.value || !walletMode.value)) return
   if (sessionType === 'demo' && !demoMode.value) return
-  lastMode = sessionType
-  launching.value = sessionType
+
+  launch.value = {
+    gameId: gameData.value.data.id, name: gameData.value.data.name,
+    currencyId: currency.value.id, currency: currency.value.code,
+    sessionType, entryPoint, rgs: !!rgs.value, fullscreen: fullscreen.value, cover: gameImageUrl.value,
+  }
   sessionError.value = ''
-
   try {
-    const device = rgs.value ? (window.matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop') : undefined
-    const guest = !isAuthenticated.value
-    const response = await ofetch<GameSessionResponse>(guest ? '/api/public/sessions' : '/api/player/sessions', {
-      method: 'POST',
-      baseURL: config.apiBaseUrl,
-      signal: request.signal,
-      headers: !guest && authHeader.value.Authorization ? { Authorization: authHeader.value.Authorization } : undefined,
-      body: {
-        game_id: game.id, currency_id: selected.id, session_type: sessionType, device,
-        entry_point: entryPoint,
-      },
-    })
-    if (request.signal.aborted) return
-    const redirectUrl = response?.data?.redirect_url
-
-    if (!redirectUrl) {
-      sessionError.value = 'Session started, but no redirect URL was returned.'
-      return
-    }
-
-    const launchOrigin = gameOrigin(redirectUrl)
-    if (!launchOrigin) {
-      sessionError.value = 'Invalid game launch URL.'
-      return
-    }
-    if (response.data.presentation === 'redirect') {
-      window.location.assign(redirectUrl)
-      return
-    }
-
-    // One-time launch URLs can redirect to a separate trusted player origin.
-    const mode = sessionType === 'demo' ? 'Demo' : rgs.value ? 'Test funds' : 'Wallet'
-    session.value = {
-      url: redirectUrl,
-      origin: gameOrigin(response.data.player_origin ?? launchOrigin),
-      mode,
-      currency: selected.code,
-    }
-  } catch (error: any) {
-    if (request.signal.aborted || blockFromError(error)) return
-    sessionError.value = error?.data?.message ?? 'Failed to create game session.'
-  } finally {
-    launching.value = null
+    const failure = await router.push({ name: 'game-play', params: { slug } })
+    if (failure) launch.value = null
+  } catch {
+    launch.value = null
+    sessionError.value = 'Could not open the game. Please try again.'
   }
 }
 </script>
 
 <template>
-  <GamePlayer
-    v-if="session"
-    v-bind="session"
-    :name="gameData?.data.name ?? 'Game'"
-    @lobby="exitToLobby"
-    @close="closeToDetails"
-  />
+  <RouterView v-if="playing && launch" :launch="launch" />
   <main v-else class="details mx-auto min-h-dvh w-full max-w-6xl px-3 pb-6 pt-3 sm:p-6 lg:py-8">
     <p v-if="error" role="alert" class="py-6 text-rose-300">Game not found</p>
     <p v-else-if="pending" role="status" class="py-6 text-slate-400">Loading game…</p>
@@ -297,7 +261,7 @@ const startSession = async (sessionType: SessionType) => {
           <div class="flex items-center justify-between gap-3 text-sm">
             <template v-if="availableCurrencies.length > 1">
               <label for="currency" class="text-slate-300">Currency</label>
-              <select id="currency" v-model="selectedCurrencyId" :disabled="!!launching" class="min-h-11 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 text-base">
+              <select id="currency" v-model="selectedCurrencyId" :disabled="!!launch" class="min-h-11 min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 text-base">
                 <option v-for="item in availableCurrencies" :key="item.id" :value="item.id">{{ item.code }} · {{ item.name }}</option>
               </select>
             </template>
@@ -307,17 +271,21 @@ const startSession = async (sessionType: SessionType) => {
             </template>
             <span v-else class="text-slate-300">No currencies available</span>
           </div>
-          <div ref="launchButtons" class="launches mt-4 flex flex-wrap gap-3" :aria-busy="!!launching">
+          <label v-if="currency" class="mt-1 flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-slate-300">
+            Fullscreen
+            <input v-model="fullscreen" type="checkbox" role="switch" class="fullscreen" :disabled="!!launch" @change="rememberFullscreen">
+          </label>
+          <div ref="launchButtons" class="launches mt-3 flex flex-wrap gap-3" :aria-busy="!!launch">
             <button
               v-if="walletMode && isAuthenticated"
               value="real"
               class="launch primary flex-auto"
               type="button"
-              :disabled="!currency || !!launching"
+              :disabled="!currency || !!launch"
               @click="startSession('real')"
             >
               <IconPlayerPlayFilled :size="18" aria-hidden="true" />
-              {{ launching === 'real' ? 'Starting…' : 'Play' }}
+              {{ launch?.sessionType === 'real' ? 'Starting…' : 'Play' }}
             </button>
             <button
               v-if="demoMode"
@@ -325,11 +293,11 @@ const startSession = async (sessionType: SessionType) => {
               class="launch flex-auto"
               :class="walletMode && isAuthenticated ? 'secondary' : 'primary'"
               type="button"
-              :disabled="!currency || !!launching"
+              :disabled="!currency || !!launch"
               @click="startSession('demo')"
             >
               <IconPlayerPlayFilled v-if="!walletMode || !isAuthenticated" :size="18" aria-hidden="true" />
-              {{ launching === 'demo' ? 'Starting…' : 'Demo' }}
+              {{ launch?.sessionType === 'demo' ? 'Starting…' : 'Demo' }}
             </button>
             <RouterLink v-if="walletMode && !isAuthenticated" to="/register" class="launch flex-auto" :class="demoMode ? 'secondary' : 'primary'">
               Register
@@ -344,6 +312,17 @@ const startSession = async (sessionType: SessionType) => {
 </template>
 
 <style scoped>
+.fullscreen {
+  @apply relative h-6 w-11 cursor-pointer appearance-none rounded-full bg-slate-600 transition-colors checked:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-300;
+}
+
+.fullscreen::after {
+  content: '';
+  @apply absolute left-0.5 top-0.5 size-5 rounded-full bg-white transition-transform;
+}
+
+.fullscreen:checked::after { @apply translate-x-5 bg-slate-950; }
+
 .launch {
   @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
 }

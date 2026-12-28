@@ -1,3 +1,15 @@
+export type GameLaunch = {
+  gameId: number
+  name: string
+  currencyId: number
+  currency: string
+  sessionType: 'demo' | 'real'
+  entryPoint: string
+  rgs: boolean
+  fullscreen: boolean
+  cover: string | null
+}
+
 export type GameSessionResponse = {
   data: { redirect_url: string, presentation?: 'iframe' | 'redirect', player_origin?: string }
 }

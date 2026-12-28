@@ -16,6 +16,83 @@ async function checkLogout(page, role, token) {
   assert.equal(me.status, 401)
 }
 
+// Exercise real browser history and the production nginx routes with a synthetic player.
+async function checkGameHistory(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  page.setDefaultTimeout(8000)
+  const details = frontend + '/games/routing-fixture'
+  const play = details + '/play'
+  const launches = []
+  let frames = 0
+  await page.route('**/*', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const headers = { 'access-control-allow-origin': frontend, 'access-control-allow-headers': 'content-type' }
+    if (url.origin === 'https://player.example.test') {
+      frames++
+      return route.fulfill({ contentType: 'text/html', body: '<p>Game ready</p>' })
+    }
+    if (url.origin === api && url.pathname === '/api/public/games/routing-fixture') {
+      return route.fulfill({ headers, json: { data: {
+        id: 1, slug: 'routing-fixture', name: 'Test game',
+        currencies: [{ id: 1, code: 'USD', name: 'Dollar' }, { id: 2, code: 'EUR', name: 'Euro' }],
+      } } })
+    }
+    if (url.origin === api && url.pathname === '/api/public/sessions') {
+      if (request.method() === 'OPTIONS') return route.fulfill({ headers, status: 204 })
+      launches.push(request.postDataJSON())
+      return route.fulfill({ headers, json: { data: { redirect_url: 'https://player.example.test/fixture' } } })
+    }
+    return [frontend, api].includes(url.origin) ? route.continue() : route.abort()
+  })
+  const demo = page.getByRole('button', { name: 'Demo', exact: true })
+  const toggle = page.getByRole('switch', { name: 'Fullscreen' })
+  const ready = page.frameLocator('iframe').getByText('Game ready')
+  await page.goto(play)
+  await page.waitForURL(details)
+  await demo.waitFor()
+  assert.equal(launches.length, 0)
+  assert.equal(await toggle.isChecked(), true)
+  await toggle.uncheck()
+  await page.reload()
+  await demo.waitFor()
+  assert.equal(await toggle.isChecked(), false)
+  await page.getByLabel('Currency').selectOption('2')
+  await demo.click()
+  await page.waitForURL(play)
+  await ready.waitFor()
+  assert.equal(launches[0].session_type, 'demo')
+  assert.equal(launches[0].currency_id, 2)
+  await page.getByRole('button', { name: 'Expand game' }).click()
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.getByRole('button', { name: 'Restore game size' }).click()
+  await ready.waitFor()
+  assert.equal(frames, 1)
+  await page.goBack()
+  await demo.waitFor()
+  assert.equal(page.url(), details)
+  assert.equal(await page.getByLabel('Currency').inputValue(), '2')
+  await page.goForward()
+  await page.waitForURL(details)
+  assert.equal(launches.length, 1)
+  await toggle.check()
+  await demo.click()
+  await ready.waitFor()
+  await page.getByRole('button', { name: 'Close game and return to details' }).click()
+  await demo.waitFor()
+  assert.equal(page.url(), details)
+  await demo.click()
+  await ready.waitFor()
+  await page.reload()
+  await page.waitForURL(details)
+  await demo.waitFor()
+  assert.equal(await toggle.isChecked(), true)
+  assert.equal(launches.length, 3)
+  assert.equal(frames, 3)
+  await page.close()
+  console.log('PASS game history, fullscreen preference, rotation, Back, Forward, close and reload')
+}
+
 let browser
 try {
   for (let i = 0; i < 80; i++) {
@@ -42,6 +119,7 @@ try {
     assert.ok((await output.text()).includes('>' + heading + '</h1>'))
   }
   browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--disable-dev-shm-usage'] })
+  await checkGameHistory(browser)
   const unavailable = await browser.newPage()
   await unavailable.route('**/*', route => {
     const url = new URL(route.request().url())
@@ -156,6 +234,7 @@ try {
     await page.goto(frontend + path)
     await page.getByRole('main').getByText(text, { exact: true }).first().waitFor({ timeout: 8000 })
   }
+  assert.equal((await fetch(frontend + '/account/favorites')).status, 200)
   await page.goto(frontend + '/account/bets')
   await page.waitForURL('**/login?**', { timeout: 8000 })
   assert.equal(new URL(page.url()).searchParams.get('redirect'), '/account/bets')

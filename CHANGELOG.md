@@ -4,6 +4,15 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-28
+
+### Game navigation and fullscreen
+
+- Play and Demo open a dedicated game screen. Back and Close return to game details with the selected currency. Opening a play link directly, refreshing it or navigating forward does not start another session.
+- Choose Fullscreen before launch. The player remembers the preference on this device and expands within the browser by default on phones. Resizing and rotating keep the embedded session running.
+- Access the wallet from the regular game header. Direct links to Account → Favorites now load through nginx.
+- No database changes are required when upgrading from 0.7.0.
+
 ## 0.7.0 - 2026-12-28
 
 ### Game favorites and mobile layout
