@@ -10,7 +10,6 @@ import { ref, computed, defineAsyncComponent, nextTick, onBeforeUnmount, watch }
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { isTsadaDemo } from '../../../shared/tsadaDemo'
 import { preferredGameCurrency } from '~/utils/gameCurrency'
-import GameWallet from '~/components/game/GameWallet.vue'
 import { usePlayerWallets } from '~/composables/usePlayerWallets'
 import type { GameLaunch } from '~/utils/gameExit'
 import type { GameImage } from '~/utils/gameImage'
@@ -65,7 +64,7 @@ const autoStart = route.redirectedFrom?.name !== 'game-play'
 const router = useRouter()
 const { fetchWallets, selectedWallet } = usePlayerWallets()
 const { isAuthenticated, token } = usePlayerAuth()
-const walletCurrencyId = ref<number>()
+const walletCurrencyId = computed(() => selectedWallet.value?.currency.is_enabled ? selectedWallet.value.currency_id : undefined)
 const selectedCurrencyId = ref<number | null>(null)
 const launchButtons = ref<HTMLElement>()
 const fullscreenKey = 'tsada.game.fullscreen'
@@ -172,7 +171,6 @@ watch([availableCurrencies, () => selectedWallet.value?.currency_id], ([currenci
   if (!isRgs || !currencies.some(item => item.id === selectedCurrencyId.value)) {
     selectedCurrencyId.value = preferredGameCurrency(currencies, preferred, isRgs && isTsadaDemo(location.hostname))
   }
-  walletCurrencyId.value ??= preferred
 }, { immediate: true })
 
 const rgs = computed(() => gameData.value?.data?.rgs)
@@ -215,7 +213,6 @@ function endSession() {
 watch(playing, active => { if (!active) endSession() })
 onBeforeUnmount(endSession)
 watch(token, () => {
-  walletCurrencyId.value = undefined
   if (playing.value) router.back()
   else launch.value = null
 })
@@ -252,7 +249,7 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
     <section v-else-if="gameData" :class="desktop ? 'desktop-game' : 'grid items-center gap-5 md:grid-cols-[1.4fr_1fr] md:gap-8 lg:gap-12'">
       <DesktopPlayer
         v-if="desktop" :game="gameData.data" :cover="gameImageUrl"
-        v-model:wallet-currency="walletCurrencyId" :currencies="availableCurrencies" :preferred-currency="selectedCurrencyId"
+        :wallet-currency-id="walletCurrencyId" :currencies="availableCurrencies" :preferred-currency="selectedCurrencyId"
         :demo-available="demoMode" :wallet-available="walletMode"
         :entry-point="entryPoint" :auto-start="autoStart"
       />
@@ -281,7 +278,6 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
         </div>
 
         <div v-if="!desktop && (walletMode || demoMode)" class="options mt-5 border-t border-slate-800 pt-4">
-          <GameWallet v-if="rgs && isAuthenticated && walletMode" v-model="walletCurrencyId" :disabled="!!launch" />
           <div class="flex items-center justify-between gap-3 text-sm">
             <template v-if="availableCurrencies.length > 1">
               <label for="currency" class="text-slate-300">Game currency</label>
@@ -309,7 +305,7 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
               @click="startSession('real')"
             >
               <IconPlayerPlayFilled :size="18" aria-hidden="true" />
-              {{ launch?.sessionType === 'real' ? 'Starting…' : rgs ? 'Play with test funds' : 'Play' }}
+              {{ launch?.sessionType === 'real' ? 'Starting…' : 'Play' }}
             </button>
             <button
               v-if="demoMode"

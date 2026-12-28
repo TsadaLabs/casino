@@ -11,7 +11,7 @@ type SessionRequest = Pick<GameLaunch, 'gameId' | 'currencyId' | 'walletCurrency
 export function useGameSession() {
   const { authHeader, isAuthenticated } = usePlayerAuth()
   const { blockFromError } = useCountryBlocking()
-  const session = ref<{ url: string, origin: string | null, redirect: boolean, rate: string }>()
+  const session = ref<{ url: string, origin: string | null, redirect: boolean, rate: string, walletCurrencyId?: number, walletCode?: string }>()
   const error = ref('')
   const pending = ref(false)
   let current: AbortController | undefined
@@ -60,6 +60,7 @@ export function useGameSession() {
       // One-time launch URLs can redirect to a separate trusted player origin.
       session.value = {
         url, redirect: data.presentation === 'redirect', origin: gameOrigin(data.player_origin ?? launchOrigin),
+        walletCurrencyId, walletCode: rgs && sessionType === 'real' ? data.wallet_currency : undefined,
         rate: sessionRate(data.game_currency, data.wallet_currency, data.game_per_wallet),
       }
     } catch (cause: any) {

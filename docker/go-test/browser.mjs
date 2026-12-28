@@ -19,7 +19,7 @@ async function checkLogout(page, role, token) {
 async function mockGame(page) {
   const launches = []
   const fixture = {
-    frames: 0, launches, fail: false, redirect: false,
+    frames: 0, launches, walletCodes: new Map(), fail: false, redirect: false,
     game: {
       id: 1, slug: 'routing-fixture', name: 'Test game',
       currencies: [{ id: 1, code: 'USD', name: 'Dollar' }, { id: 2, code: 'EUR', name: 'Euro' }],
@@ -42,6 +42,7 @@ async function mockGame(page) {
       launches.push({ ...body, path: url.pathname })
       if (fixture.fail) return route.fulfill({ headers, status: 502, json: { message: 'Fixture unavailable' } })
       return route.fulfill({ headers, json: { data: {
+        wallet_currency: fixture.walletCodes.get(body.wallet_currency_id),
         redirect_url: 'https://player.example.test/' + body.session_type, presentation: fixture.redirect ? 'redirect' : 'iframe',
       } } })
     }
@@ -159,28 +160,46 @@ async function checkDesktopGame(browser) {
   fixture.game.currencies.push({ id: 99, code: 'NGN', name: 'Nigerian Naira' })
   fixture.game.rgs = { has_demo: false, test_wallet: true }
   await page.reload()
-  const playTest = button('Play with test funds')
-  const wallet = page.getByLabel('Test wallet')
+  const play = button('Play')
+  async function selectHeaderWallet(code) {
+    await page.getByRole('banner').getByRole('button', { name: /0\.00/ }).click()
+    const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/select'))
+    await page.getByRole('button', { name: new RegExp('^' + code + ' ') }).click()
+    const response = await saved
+    assert.equal(response.status(), 200)
+    await page.getByRole('button', { name: new RegExp('^' + code + ' ') }).waitFor({ state: 'hidden' })
+    const id = (await response.json()).data.currency_id
+    fixture.walletCodes.set(id, code)
+    return id
+  }
   const gameCurrency = page.getByLabel('Game currency')
-  await playTest.waitFor()
+  await play.waitFor()
   assert.equal(launches.length, 6)
-  await wallet.selectOption({ label: 'USDT' })
-  const walletId = Number(await wallet.inputValue())
+  assert.deepEqual(await page.getByRole('group', { name: 'Play mode' }).getByRole('button').allInnerTexts(), ['Demo', 'Real Play'])
+  assert.equal(await page.getByLabel('Test wallet').count(), 0)
+  assert.deepEqual(await gameCurrency.locator('option').allTextContents(), ['USD', 'EUR', 'NGN'])
   await gameCurrency.selectOption('99')
-  await playTest.click()
+  const otherWalletId = await selectHeaderWallet('USDC')
+  const walletId = await selectHeaderWallet('USDT')
+  assert.notEqual(walletId, otherWalletId)
+  assert.equal(await gameCurrency.inputValue(), '99')
+  await play.click()
   await frame.getByText('/real').waitFor()
   assert.equal(launches.at(-1).currency_id, 99)
   assert.equal(launches.at(-1).wallet_currency_id, walletId)
-  assert.equal(await wallet.isDisabled(), true)
+  assert.equal(await page.locator('iframe').getAttribute('title'), 'Test game · Real Play · NGN')
+  await selectHeaderWallet('USDC')
+  await page.getByText('This session still uses USDT.', { exact: false }).waitFor()
+  assert.equal(await gameCurrency.inputValue(), '99')
   assert.equal(await gameCurrency.isDisabled(), true)
-  assert.equal(await button('Test funds').getAttribute('aria-pressed'), 'true')
+  assert.equal(await button('Real Play').getAttribute('aria-pressed'), 'true')
   assert.equal(await button('Demo').isDisabled(), true)
   assert.equal(launches.length, 7)
   fixture.game.rgs = { has_demo: true, test_wallet: false }
   fixture.fail = true
   await page.reload()
   await page.getByText('Fixture unavailable').waitFor()
-  assert.equal(await button('Test funds').isDisabled(), true)
+  assert.equal(await button('Real Play').isDisabled(), true)
   fixture.fail = false
   await button('Retry Demo').click()
   await frame.getByText('/demo').waitFor()
@@ -193,25 +212,27 @@ async function checkDesktopGame(browser) {
   fixture.redirect = false
   fixture.game.rgs = { has_demo: true, test_wallet: true }
   await page.reload()
-  await playTest.waitFor()
+  await play.waitFor()
   assert.equal(launches.length, 10)
-  await playTest.click()
+  await play.click()
   await frame.getByText('/real').waitFor()
-  assert.equal(await button('Test funds').getAttribute('title'), 'Uses your wallet')
-  assert.equal(await button('Test funds').getAttribute('aria-pressed'), 'true')
+  assert.equal(launches.at(-1).wallet_currency_id, otherWalletId)
+  assert.equal(await button('Real Play').getAttribute('title'), 'Uses your wallet')
+  assert.equal(await button('Real Play').getAttribute('aria-pressed'), 'true')
   assert.equal(await button('Demo').isEnabled(), true)
   assert.equal(launches.length, 11)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
-  await playTest.waitFor()
+  await play.waitFor()
   assert.equal(launches.length, 11)
-  await wallet.selectOption({ label: 'USDT' })
+  assert.equal(await page.getByLabel('Test wallet').count(), 0)
   await gameCurrency.selectOption('99')
-  await playTest.click()
+  assert.equal(await selectHeaderWallet('USDT'), walletId)
+  await play.click()
   await frame.getByText('/real').waitFor()
   assert.equal(launches.at(-1).currency_id, 99)
   assert.equal(launches.at(-1).wallet_currency_id, walletId)
-  assert.equal(await page.locator('iframe').getAttribute('title'), 'Test game · Test funds · NGN')
+  assert.equal(await page.locator('iframe').getAttribute('title'), 'Test game · Real Play · NGN')
   await page.close()
   console.log('PASS guest Demo, signed-in desktop Real Play, explicit mobile launch, currency, provider limits and retry')
 }

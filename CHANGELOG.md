@@ -4,6 +4,14 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.8.2 - 2026-12-28
+
+### Game controls
+
+- Use Demo and Real Play across providers, including Tsada RGS. The launch button reads Play. Sandbox sessions continue to use test funds.
+- Select the wallet in the site header and the game currency under the game. A wallet change takes effect on the next launch. Desktop players see a reminder if an open session still uses a previous wallet.
+- No database migration or configuration change is needed when upgrading from 0.8.1.
+
 ## 0.8.1 - 2026-12-28
 
 ### Separate game and wallet currencies

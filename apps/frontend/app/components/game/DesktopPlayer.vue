@@ -2,7 +2,6 @@
 import { IconChevronDown, IconLock, IconMaximize, IconRefresh } from '@tabler/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import GameWallet from './GameWallet.vue'
 import GameFrame from './GameFrame.vue'
 import { useGameSession } from '~/composables/useGameSession'
 import { usePlayerAuth } from '~/composables/usePlayerAuth'
@@ -18,11 +17,11 @@ const props = defineProps<{
   preferredCurrency: number | null
   demoAvailable: boolean
   walletAvailable: boolean
+  walletCurrencyId?: number
   entryPoint: string
   autoStart: boolean
 }>()
 
-const walletCurrency = defineModel<number>('walletCurrency')
 const router = useRouter()
 const { isAuthenticated, token } = usePlayerAuth()
 const { fetchWallets } = usePlayerWallets()
@@ -31,7 +30,7 @@ const stage = ref<HTMLElement>()
 const supportsFullscreen = document.fullscreenEnabled
 const fullscreenError = ref(false)
 const mode = ref<Mode>()
-const modeLabel = computed(() => mode.value === 'demo' ? 'Demo' : props.game.rgs ? 'Test funds' : 'Real Play')
+const modeLabel = computed(() => mode.value === 'demo' ? 'Demo' : 'Real Play')
 // Pin the currency once the player opens. A wallet refresh must not restart a game.
 const currencyId = ref(props.preferredCurrency ?? props.currencies[0]?.id)
 const currency = computed(() => props.currencies.find(item => item.id === currencyId.value))
@@ -48,13 +47,13 @@ function launch(next: Mode) {
     void router.push('/login')
     return
   }
-  if (next === 'real' && props.game.rgs && !walletCurrency.value) return
+  if (next === 'real' && props.game.rgs && !props.walletCurrencyId) return
   refreshWallet()
   mode.value = next
   fullscreenError.value = false
   void start({
     gameId: props.game.id, currencyId: currency.value.id, sessionType: next,
-    walletCurrencyId: walletCurrency.value,
+    walletCurrencyId: props.walletCurrencyId,
     rgs: !!props.game.rgs, entryPoint: props.entryPoint,
   })
 }
@@ -124,7 +123,7 @@ onBeforeUnmount(refreshWallet)
           </button>
           <p v-else-if="!currency || (!demoAvailable && !walletAvailable)" role="status">This game is temporarily unavailable.</p>
           <button v-else-if="game.rgs && walletAvailable && isAuthenticated" type="button" class="retry"
-            :disabled="!walletCurrency" @click="launch('real')">Play with test funds</button>
+            :disabled="!walletCurrencyId" @click="launch('real')">Play</button>
           <p v-else-if="!demoAvailable" role="status">Demo is unavailable for this game.</p>
           <button v-else type="button" class="retry" @click="launch('demo')">Start Demo</button>
         </div>
@@ -141,9 +140,7 @@ onBeforeUnmount(refreshWallet)
           </button>
           <span class="h-5 w-px bg-slate-700" aria-hidden="true"></span>
         </template>
-        <GameWallet v-if="game.rgs && isAuthenticated && walletAvailable" v-model="walletCurrency"
-          :disabled="pending || (mode === 'real' && !!session)" />
-        <span v-if="game.rgs" class="text-sm text-slate-400">Game</span>
+        <span v-if="game.rgs && currency" class="text-sm text-slate-400">Game currency</span>
         <label v-if="currencies.length > 1" class="relative flex items-center">
           <select aria-label="Game currency" :value="currencyId" :disabled="pending || (mode === 'real' && !!session)"
             class="h-10 cursor-pointer appearance-none rounded-lg bg-slate-900 pl-2 pr-8 text-sm font-semibold hover:bg-slate-800 disabled:cursor-default"
@@ -153,6 +150,9 @@ onBeforeUnmount(refreshWallet)
           <IconChevronDown class="pointer-events-none absolute right-2 text-slate-400" :size="16" aria-hidden="true" />
         </label>
         <span v-else-if="currency" class="text-sm font-semibold">{{ currency.code }}</span>
+        <span v-if="session?.walletCode && session.walletCurrencyId !== walletCurrencyId" role="status" class="text-xs text-amber-300">
+          This session still uses {{ session.walletCode }}. End it to switch wallets.
+        </span>
         <span v-if="session?.rate" class="text-xs text-slate-300">{{ session.rate }}</span>
         <span v-if="fullscreenError" role="alert" class="text-xs text-slate-300">Fullscreen unavailable</span>
       </div>
@@ -162,11 +162,11 @@ onBeforeUnmount(refreshWallet)
         <button type="button" class="mode" :aria-pressed="mode === 'demo'"
           :disabled="!demoAvailable || !currency || pending || mode === 'demo'" @click="launch('demo')">Demo</button>
         <button type="button" class="mode" :aria-pressed="mode === 'real'"
-          :disabled="!walletAvailable || !currency || pending || (!!game.rgs && isAuthenticated && !walletCurrency) || (mode === 'real' && !error)"
+          :disabled="!walletAvailable || !currency || pending || (!!game.rgs && isAuthenticated && !walletCurrencyId) || (mode === 'real' && !error)"
           :title="!walletAvailable ? 'Unavailable' : !isAuthenticated ? 'Log in to play' : 'Uses your wallet'"
           @click="launch('real')">
           <IconLock v-if="!isAuthenticated && walletAvailable" :size="15" aria-hidden="true" />
-          {{ game.rgs ? 'Test funds' : 'Real Play' }}
+          Real Play
         </button>
       </div>
     </div>
