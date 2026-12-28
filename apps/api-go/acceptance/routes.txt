@@ -83,6 +83,7 @@ GET /api/admin/settings/exchange-rates admin
 GET /api/admin/settings/footer admin
 GET /api/admin/settings/general admin
 GET /api/admin/settings/lobby admin
+GET /api/admin/settings/maintenance admin
 GET /api/admin/settings/security admin
 GET /api/admin/settings/updates admin
 GET /api/admin/settings/withdrawals admin
@@ -235,6 +236,7 @@ PUT /api/admin/settings/footer/links/{link} admin
 PUT /api/admin/settings/footer/sections/{section} admin
 PUT /api/admin/settings/general admin
 PUT /api/admin/settings/lobby admin
+PUT /api/admin/settings/maintenance admin
 PUT /api/admin/settings/security admin
 PUT /api/admin/settings/withdrawals admin
 PUT /api/player/favorites/{game} player

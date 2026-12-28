@@ -4,6 +4,14 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-28
+
+### Player site status
+
+- Choose Open, Coming soon or Maintenance in **Settings → Maintenance**. Customize the notice with plain text and images from **Settings → Branding**.
+- Both notices cover direct game links and pause player API access. The dashboard stays available. Maintenance adds a retry button so players can return when the lobby reopens.
+- Upgrading from 0.8.2 keeps the lobby open by default and requires no database migration. Keep the player site and API running to serve the notice.
+
 ## 0.8.2 - 2026-12-28
 
 ### Game controls

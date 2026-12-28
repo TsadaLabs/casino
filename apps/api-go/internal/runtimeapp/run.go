@@ -348,8 +348,12 @@ func (a *app) wrap(next *routeaudit.Mux) http.Handler {
 			if pool == nil {
 				pool = a.main
 			}
-			err := pool.QueryRow(r.Context(), "SELECT mode FROM casino_availability WHERE singleton").Scan(&mode)
-			if err != nil || !permitted(mode, r) {
+			var paused bool
+			err := pool.QueryRow(r.Context(), `SELECT mode, CASE WHEN $1 THEN EXISTS(
+ SELECT FROM settings WHERE "group"='site' AND name='maintenance'
+ AND payload->>'mode' IN ('maintenance','coming_soon')) ELSE false END
+ FROM casino_availability WHERE singleton`, playerRoute(r.URL.Path)).Scan(&mode, &paused)
+			if err != nil || !permitted(mode, r) || paused {
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Retry-After", "60")

@@ -237,6 +237,7 @@ func (s apiService) registerLocal(mux *routeMux) {
 	mux.HandleFunc("PUT /api/admin/settings/security", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/general", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/lobby", s.editSettings)
+	mux.HandleFunc("PUT /api/admin/settings/maintenance", s.saveMaintenance)
 	mux.HandleFunc("PUT /api/admin/settings/withdrawals", s.editThreshold)
 	s.registerSessions(mux)
 	s.registerDefinitions(mux)

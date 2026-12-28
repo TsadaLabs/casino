@@ -1,6 +1,7 @@
 package readapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"open-casino/api-go/internal/access"
 	"strings"
@@ -35,6 +36,23 @@ func (api catalog) countryAccess(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	if data["is_allowed"] == true {
+		var page json.RawMessage
+		err = api.db.QueryRow(r.Context(), `SELECT coalesce((
+ SELECT json_build_object('mode',payload->>'mode','headline',payload->>'headline',
+ 'accent',payload->>'accent','message',payload->>'message','footer',payload->>'footer',
+ 'branding',(SELECT json_object_agg(name,payload) FROM settings WHERE "group"='general'
+ AND name IN ('name','horizontal_logo_url','square_logo_url')))
+ FROM settings WHERE "group"='site' AND name='maintenance'
+ AND payload->>'mode' IN ('coming_soon','maintenance')), 'null'::json)`).Scan(&page)
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		if string(page) != "null" && len(page) > 0 {
+			data["maintenance"] = page
+		}
 	}
 	respond(w, 200, map[string]any{"data": data})
 }

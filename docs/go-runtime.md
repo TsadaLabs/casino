@@ -21,6 +21,14 @@ All commands accept `--root DIR`. To verify offline metadata, provide `--bundle 
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
 
+### Player site status
+
+Use **Settings → Maintenance** while the API and both frontends are running. New installations and upgrades start in **Open** unless a notice was saved previously. Select **Coming soon** for a launch page or **Maintenance** for a notice with a retry button. Enter plain text for the heading, highlighted line, message and footer, then save. Both notices use the same text and the images in **Settings → Branding**. Select **Open** and save to restore the lobby without losing the copy.
+
+The status is stored in the existing settings table. Admins read and write it at `/api/admin/settings/maintenance`. Saving also records a `site.maintenance.updated` event. The uncached country check returns the notice only to allowed visitors. The player checks on initial load, including deep links, and once a minute in visible tabs. While paused, player and public API routes return HTTP 503 with Retry-After, except for the access check, country lists and logout. Administrator and provider routes keep their normal behavior.
+
+This feature requires the installed player and API to be reachable. The deployment lock still takes precedence. If an update will stop the services, keep a separate fallback at the reverse proxy. Before rolling back to a version without site status support, restore the proxy fallback or reopen the lobby explicitly.
+
 ### Player requests
 
 The player first checks country access for each new document. Keep this response private and uncached. A direct game page then requests the game by slug and the site settings. The public bootstrap cache varies by scope, locale and audience. Preserve query parameters in any CDN cache key.

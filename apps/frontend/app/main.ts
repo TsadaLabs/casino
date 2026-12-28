@@ -2,6 +2,7 @@ import { createApp, watch } from 'vue'
 import { createWebHistory } from 'vue-router'
 import { ofetch } from 'ofetch'
 import App from './app.vue'
+import type { SiteNotice } from './components/casino/SiteNotice.vue'
 import { playerRouter } from './router'
 import { config } from './config'
 import { bootstrap } from './composables/useBootstrap'
@@ -15,19 +16,46 @@ import './assets/css/main.css'
 
 type CountryAccess = {
   is_allowed: boolean
+  maintenance?: SiteNotice
   country_code?: string
   incident_id?: string
   error_description?: string
   branding?: { name?: string; square_logo_url?: string }
 }
 
+async function readAccess() {
+  const { data } = await ofetch<{ data: CountryAccess }>('/api/public/country-access', {
+    baseURL: config.apiBaseUrl, retry: 0, cache: 'no-store', timeout: 8000,
+  })
+  return data
+}
+
+// Recheck long-lived tabs without starting a router or a player session on the notice.
+function monitorAccess(page?: SiteNotice) {
+  let pending = false
+  async function refresh() {
+    if (document.hidden || pending) return
+    pending = true
+    try {
+      const data = await readAccess()
+      if (data.is_allowed === false || JSON.stringify(data.maintenance) !== JSON.stringify(page)) {
+        location.reload()
+      }
+    } catch {
+      // A transient connection error must not reopen a paused lobby.
+    } finally {
+      pending = false
+    }
+  }
+  window.setInterval(refresh, 60000)
+  window.addEventListener('pageshow', event => { if (event.persisted) void refresh() })
+}
+
 async function checkAccess() {
   const { block, blockFromError } = useCountryBlocking()
   try {
-    const { data } = await ofetch<{ data: CountryAccess }>('/api/public/country-access', {
-      baseURL: config.apiBaseUrl, retry: 0, cache: 'no-store', timeout: 8000,
-    })
-    if (data.is_allowed === true) return true
+    const data = await readAccess()
+    if (data.is_allowed === true) return data
     if (data.is_allowed !== false) throw new Error('Missing country decision')
     block({
       incidentId: data.incident_id, countryCode: data.country_code,
@@ -37,7 +65,7 @@ async function checkAccess() {
   } catch (error) {
     if (!blockFromError(error)) throw error
   }
-  return false
+  return null
 }
 
 function startRealtime() {
@@ -98,12 +126,22 @@ function deferVisit(landing: URL) {
 async function start() {
   const demo = isTsadaDemo(location.hostname)
   const app = createApp(App).provide('showDemo', demo)
-  if (!await checkAccess()) {
+  const access = await checkAccess()
+  if (!access) {
     app.mount(root)
     root.inert = false
     return
   }
 
+  if (access.maintenance) {
+    const { default: Notice } = await import('./components/casino/SiteNotice.vue')
+    document.head.querySelectorAll('[data-page]').forEach(tag => tag.remove())
+    createApp(Notice, { page: access.maintenance }).mount(root)
+    root.inert = false
+    monitorAccess(access.maintenance)
+    return
+  }
+  monitorAccess()
   const { restoreSession } = usePlayerAuth()
   const isCallback = /^\/auth\/oauth\/callback\/?$/i.test(location.pathname)
   void bootstrap.start().then(() => {

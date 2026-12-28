@@ -181,6 +181,7 @@ func TestRouteContracts(t *testing.T) {
 		}
 	})
 	t.Run("lobby settings", s.lobbySettings)
+	t.Run("maintenance settings", s.maintenance)
 	t.Run("domain", func(t *testing.T) { s.domain(t) })
 	t.Run("encrypted provider settings", func(t *testing.T) { s.providerSettings(t, opts) })
 	t.Run("anonymous player attribution", func(t *testing.T) {

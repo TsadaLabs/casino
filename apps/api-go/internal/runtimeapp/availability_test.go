@@ -23,3 +23,16 @@ func TestDraining(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayerRoute(t *testing.T) {
+	for _, path := range []string{"/api/public/home", "/api/public/sessions", "/api/player/sessions", "/api/player/auth/start", "/api/player/wallets"} {
+		if !playerRoute(path) {
+			t.Error(path)
+		}
+	}
+	for _, path := range []string{"/api/admin/login", "/api/admin/settings/maintenance", "/api/public/country-access", "/api/public/countries/supported", "/api/player/logout", "/api/hooks/cpay", "/igsp/v1/wallet"} {
+		if playerRoute(path) {
+			t.Error(path)
+		}
+	}
+}

@@ -9,3 +9,8 @@ html:not(:has(.game-view.expanded)) {
 body {
   @apply bg-slate-950 text-slate-100;
 }
+
+/* Do not flash the prerendered lobby ahead of the access decision. */
+@media (scripting: enabled) {
+  #app[inert] { visibility: hidden; }
+}

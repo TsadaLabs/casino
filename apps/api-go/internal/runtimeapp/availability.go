@@ -9,6 +9,16 @@ import (
 	"strings"
 )
 
+// Keep the uncached entry check, country notices and logout reachable.
+// Admin, provider and internal routes retain their usual access controls.
+func playerRoute(path string) bool {
+	switch path {
+	case "/api/public/country-access", "/api/public/countries", "/api/public/countries/supported", "/api/player/logout":
+		return false
+	}
+	return strings.HasPrefix(path, "/api/public/") || strings.HasPrefix(path, "/api/player/")
+}
+
 func permitted(mode string, r *http.Request) bool {
 	if mode == "open" {
 		return true
