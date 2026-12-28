@@ -99,7 +99,8 @@ func (original *suite) testRGS(t *testing.T) {
 		}
 	}
 	fund(wallet, currency, 1000)
-	ngn := row("INSERT INTO currencies(name,code,precision,is_enabled) VALUES('Naira','NGN',2,true) ON CONFLICT(code) DO UPDATE SET is_enabled=true,precision=2 RETURNING id")
+	s.request(t, "POST", "/api/admin/currencies", s.admin, object{"name": "Naira", "code": "NGN", "precision": 2, "is_enabled": true}, 201)
+	ngn := row("SELECT id FROM currencies WHERE code='NGN'")
 	const path = "/api/admin/providers/tsada-rgs/"
 	s.request(t, "POST", path+"sync", s.player, nil, 403)
 	s.request(t, "POST", path+"test", s.admin, nil, 200)
@@ -263,6 +264,12 @@ func (original *suite) testRGS(t *testing.T) {
 	}
 
 	// One USD wallet launches NGN without owning an NGN wallet.
+	if row("SELECT count(*) FROM wallets WHERE currency_id=$1", ngn) != 0 {
+		t.Fatal("adding or syncing NGN created wallets")
+	}
+	ngnURL := fmt.Sprintf("/api/admin/currencies/%d", ngn)
+	s.request(t, "DELETE", ngnURL, s.admin, nil, 422)
+	s.request(t, "PATCH", ngnURL, s.admin, object{"precision": 8}, 409)
 	cross := object{"game_id": game, "currency_id": ngn, "session_type": "real", "wallet_currency_id": currency}
 	start := "/api/player/sessions"
 	s.request(t, "POST", start, s.player, cross, 422)

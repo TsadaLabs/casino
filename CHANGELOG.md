@@ -4,6 +4,18 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-28
+
+### Player themes
+
+- Customize light and dark palettes in **Settings → Appearance**. Preview colors, check contrast and reset either palette independently.
+- Auto follows the device by default. Players can choose Auto, Light or Dark under **Account → Info → Theme**. The browser remembers the choice separately for each player.
+
+### Currency and wallet creation
+
+- Add game currencies without creating player wallets. Use **Create wallets** in **Settings → Currencies** to provision existing players and future registrations. Stopping automatic creation preserves existing wallets and balances.
+- Main migration 014 keeps automatic wallet creation on for previously enabled currencies. New currencies start with it off. See the [upgrade and recovery notes](docs/go-runtime.md#currency-and-wallet-creation).
+
 ## 0.9.1 - 2026-12-28
 
 ### Desktop game launch

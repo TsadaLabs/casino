@@ -21,6 +21,16 @@ All commands accept `--root DIR`. To verify offline metadata, provide `--bundle 
 
 The [release template](../apps/api-go/cmd/operator/go-candidate.yaml) defines seven services. The host overlay binds the player, admin, API and WebSocket ports to loopback at 13000, 13001, 18080 and 18081 respectively. Provide TLS and reverse proxying, including WebSocket upgrades and `/storage/`. Never expose the database, Redis or operator socket to browsers. Remove the bootstrap password from operator settings after successful installation.
 
+### Currency and wallet creation
+
+In **Settings → Currencies**, adding, editing or enabling a currency never creates player wallets. For a game currency, enable the currency and sync the provider catalog. New currencies start with **Automatic wallets** off.
+
+Choose **Create wallets** and confirm to create missing zero-balance funds wallets for existing players and include the currency in new registrations. Only currencies with automatic wallet creation can become the default wallet. Choose **Stop creating** to exclude a currency from future registrations. Change the default first if needed. Existing wallets, balances and player selections are preserved. Disabling a currency pauses automatic creation. To include players who registered during a pause, stop and restart automatic creation after re-enabling the currency.
+
+The admin API returns `auto_create_wallets` on currency records. Change it separately with `PUT /api/admin/currencies/{currency}/wallet-provisioning` and a JSON boolean field named `enabled`. Each transition records a `currency.wallet_provisioning.updated` event in the same transaction. Retrying the current state has no effect.
+
+Migration `main_014.sql` enables automatic creation for previously enabled currencies. It leaves existing wallets untouched. Stop the old services before migrating. For recovery, restore both pre-upgrade databases with the matching release before reopening traffic. Restoring a backup loses changes since the snapshot.
+
 ### Player site status
 
 Use **Settings → Maintenance** while the API and both frontends are running. New installations and upgrades start in **Open** unless a notice was saved previously. Select **Coming soon** for a launch page or **Maintenance** for a notice with a retry button. Enter plain text for the heading, highlighted line, message and footer, then save. Both notices use the same text and the images in **Settings → Branding**. Select **Open** and save to restore the lobby without losing the copy.

@@ -237,6 +237,7 @@ func (s apiService) registerLocal(mux *routeMux) {
 	mux.HandleFunc("PUT /api/admin/settings/security", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/general", s.editSettings)
 	mux.HandleFunc("PUT /api/admin/settings/lobby", s.editSettings)
+	mux.HandleFunc("PUT /api/admin/settings/appearance", s.saveAppearance)
 	mux.HandleFunc("PUT /api/admin/settings/maintenance", s.saveMaintenance)
 	mux.HandleFunc("PUT /api/admin/settings/withdrawals", s.editThreshold)
 	s.registerSessions(mux)
@@ -246,6 +247,7 @@ func (s apiService) registerLocal(mux *routeMux) {
 	s.registerCatalog(mux)
 	mux.HandleFunc("POST /api/admin/countries", s.country)
 	mux.HandleFunc("PUT /api/player/wallets/{wallet}/select", s.selectWallet)
+	mux.HandleFunc("PUT /api/admin/currencies/{currency}/wallet-provisioning", s.setWalletProvisioning)
 	for _, resource := range []defaultResource{languages, currencies} {
 		handler := func(w http.ResponseWriter, r *http.Request) { s.saveDefaultResource(w, r, resource) }
 		path := "/api/admin/" + resource.table

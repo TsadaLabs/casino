@@ -32,20 +32,23 @@ func (s apiService) saveMaintenance(w http.ResponseWriter, r *http.Request) {
 		}
 		page[key] = value
 	}
-	raw, err := json.Marshal(page)
+	s.saveSiteSetting(w, r, actor.ID, "maintenance", page)
+}
+
+func (s apiService) saveSiteSetting(w http.ResponseWriter, r *http.Request, admin int64, name string, value fields) {
+	raw, err := json.Marshal(value)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	// One write for the entire page and its audit event. Existing installations
-	// without this setting are open until an administrator saves it.
+	// A locked setting must change neither the site nor its audit history.
 	tag, err := s.main.Exec(r.Context(), `WITH saved AS (
  INSERT INTO settings ("group",name,payload,created_at,updated_at)
- VALUES ('site','maintenance',$1::json,now(),now())
+ VALUES ('site',$3,$1::json,now(),now())
  ON CONFLICT ("group",name) DO UPDATE SET payload=excluded.payload,updated_at=now()
  WHERE NOT settings.locked RETURNING payload)
  INSERT INTO events(event_id,event_type,user_id,timestamp,event_details,source,created_at,updated_at)
- SELECT gen_random_uuid(),'site.maintenance.updated',$2,now(),payload,'admin_settings',now(),now() FROM saved`, string(raw), actor.ID)
+ SELECT gen_random_uuid(),$4,$2,now(),payload,'admin_settings',now(),now() FROM saved`, string(raw), admin, name, "site."+name+".updated")
 	if err != nil {
 		fail(w, err)
 		return
@@ -54,5 +57,5 @@ func (s apiService) saveMaintenance(w http.ResponseWriter, r *http.Request) {
 		send(w, 409, fields{"message": "Setting is locked."})
 		return
 	}
-	send(w, 200, fields{"data": page})
+	send(w, 200, fields{"data": value})
 }

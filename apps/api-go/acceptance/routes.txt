@@ -78,6 +78,7 @@ GET /api/admin/rule-executions admin
 GET /api/admin/rule-tag-outcomes admin
 GET /api/admin/rules admin
 GET /api/admin/rules/{rule} admin
+GET /api/admin/settings/appearance admin
 GET /api/admin/settings/email-sender admin
 GET /api/admin/settings/exchange-rates admin
 GET /api/admin/settings/footer admin
@@ -223,6 +224,7 @@ PUT /api/admin/categories/{category} admin
 PUT /api/admin/categories/{category}/games admin
 PUT /api/admin/countries/{country} admin
 PUT /api/admin/currencies/{currency} admin
+PUT /api/admin/currencies/{currency}/wallet-provisioning admin
 PUT /api/admin/currency-routes/{route} admin
 PUT /api/admin/games/{game} admin
 PUT /api/admin/games/{game}/images/{image}/primary admin
@@ -231,6 +233,7 @@ PUT /api/admin/providers/{provider} admin
 PUT /api/admin/publishers/{publisher} admin
 PUT /api/admin/ranks/{rank} admin
 PUT /api/admin/rules/{rule} admin
+PUT /api/admin/settings/appearance admin
 PUT /api/admin/settings/email-sender admin
 PUT /api/admin/settings/footer/links/{link} admin
 PUT /api/admin/settings/footer/sections/{section} admin

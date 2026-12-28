@@ -25,6 +25,14 @@ The last command boots the release images with disposable data. It checks static
 
 When tracking is configured, the player records anonymous visits after the country check. The API accepts only the configured player origin, limits requests per IP and records allowlisted attribution fields and the referring origin. The browser uses host-only visitor and session cookies. OAuth callbacks skip tracking. The separate internal bootstrap endpoint still requires its internal token.
 
+## Player themes
+
+Open **Settings → Appearance** in the dashboard to edit the dark and light palettes independently. Each palette has nine colors for backgrounds, panels, raised surfaces, borders, primary and secondary text, actions, button text and links. Use the picker or enter a six-digit hex value. The preview and contrast warnings update before saving. Reset affects only the selected palette. Save both palettes with **Save themes**.
+
+The default is **Auto**, which follows the device color scheme and reacts to changes while the page is open. If switching is enabled, signed-in players can choose **Auto**, **Light** or **Dark** under **Account → Info → Theme**. The browser stores each player's choice separately on that device. Signing out restores the operator default. Disabling switching hides the control and ignores stored choices until switching is enabled again.
+
+The player receives the appearance with the uncached access check before mounting. Visible tabs refresh the palette on the next access check, normally within a minute. [Theme mappings](theme.ts) retain Tailwind opacity modifiers and the original dark styles when the dark palette is unchanged. The settings apply to the player interface and notices. Embedded games, uploaded artwork and the dashboard keep their own colors.
+
 ## Game navigation
 
 On desktop, opening or reloading `/games/:slug` starts Real Play for signed-in players when wallet play is available. Guests and players opening demo-only games start in Demo when supported. Starting a session does not place a wager. Use the toolbar to switch modes. Changing the demo currency starts another demo. Currency is locked during wallet play. Redirect-only providers require a separate click to leave the page. Fullscreen expands only the game. Press Escape to return to the toolbar.

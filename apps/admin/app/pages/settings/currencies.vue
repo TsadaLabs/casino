@@ -13,6 +13,7 @@ type Currency = {
   precision: number
   is_default: boolean
   is_enabled: boolean
+  auto_create_wallets: boolean
   sort_order: number
 }
 
@@ -33,6 +34,8 @@ const isSaving = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 const editingCurrencyId = ref<number | null>(null)
+const editingCurrency = computed(() => currencies.value.find(item => item.id === editingCurrencyId.value))
+const pendingWalletCurrency = ref<Currency | null>(null)
 
 const currencyForm = reactive({
   code: '',
@@ -66,6 +69,7 @@ const apiFetch = <T>(path: string, options: any = {}) => {
 }
 
 const loadCurrencies = async () => {
+  pendingWalletCurrency.value = null
   isLoading.value = true
   errorMessage.value = ''
 
@@ -86,6 +90,7 @@ const loadCurrencies = async () => {
 }
 
 const saveCurrency = async () => {
+  pendingWalletCurrency.value = null
   if (!currencyForm.code.trim() || !currencyForm.name.trim()) {
     errorMessage.value = 'Code and name are required.'
     return
@@ -117,7 +122,7 @@ const saveCurrency = async () => {
         method: 'POST',
         body: payload,
       })
-      successMessage.value = 'Currency created successfully.'
+      successMessage.value = 'Currency added. No player wallets were created.'
     }
 
     await loadCurrencies()
@@ -134,6 +139,7 @@ const saveCurrency = async () => {
 }
 
 const editCurrency = (currency: Currency) => {
+  pendingWalletCurrency.value = null
   editingCurrencyId.value = currency.id
   currencyForm.code = currency.code
   currencyForm.name = currency.name
@@ -142,6 +148,29 @@ const editCurrency = (currency: Currency) => {
   currencyForm.is_default = currency.is_default
   currencyForm.is_enabled = currency.is_enabled
   currencyForm.sort_order = currency.sort_order
+}
+
+const confirmWalletChange = async () => {
+  const currency = pendingWalletCurrency.value
+  if (!currency || isSaving.value) return
+  const enabled = !currency.auto_create_wallets
+  isSaving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    await apiFetch(`/api/admin/currencies/${currency.id}/wallet-provisioning`, {
+      method: 'PUT',
+      body: { enabled },
+    })
+    successMessage.value = enabled
+      ? `${currency.code} wallets are enabled for existing and new players.`
+      : `Automatic ${currency.code} wallet creation stopped. Existing wallets are unchanged.`
+    await loadCurrencies()
+  } catch (error: any) {
+    errorMessage.value = error?.data?.message || 'Failed to update wallet creation.'
+  } finally {
+    isSaving.value = false
+  }
 }
 
 onMounted(async () => {
@@ -155,7 +184,7 @@ onMounted(async () => {
       <header class="flex items-center justify-between gap-4 border-b border-zinc-800 p-6">
         <div class="space-y-1">
           <h2 class="text-lg font-semibold text-white">Currencies</h2>
-          <p class="text-sm text-zinc-400">Manage currencies from admin API resource</p>
+          <p class="text-sm text-zinc-400">Add currencies for games here. Create player wallets separately in the table below.</p>
         </div>
 
         <button
@@ -235,8 +264,8 @@ onMounted(async () => {
               <span>Enabled</span>
             </label>
             <label class="inline-flex items-center gap-2 text-sm text-zinc-300">
-              <input v-model="currencyForm.is_default" type="checkbox" class="h-4 w-4 rounded border-zinc-600 bg-zinc-950 text-amber-500 focus:ring-amber-500">
-              <span>Default</span>
+              <input v-model="currencyForm.is_default" :disabled="!editingCurrency?.auto_create_wallets" type="checkbox" class="h-4 w-4 rounded border-zinc-600 bg-zinc-950 text-amber-500 focus:ring-amber-500 disabled:opacity-40">
+              <span>Default wallet</span>
             </label>
           </div>
 
@@ -285,6 +314,21 @@ onMounted(async () => {
           No currencies found.
         </div>
 
+        <div v-if="pendingWalletCurrency" role="group" aria-label="Confirm wallet creation settings" class="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
+          <p v-if="pendingWalletCurrency.auto_create_wallets">
+            Stop creating {{ pendingWalletCurrency.code }} wallets for new players? Existing wallets and balances will stay unchanged.
+          </p>
+          <p v-else>
+            Create a zero-balance {{ pendingWalletCurrency.code }} wallet for every player who needs one and for all future registrations?
+            Stopping automatic creation later will keep these wallets.
+          </p>
+          <div class="flex gap-3">
+            <button type="button" class="rounded-md bg-amber-400 px-3 py-2 font-medium text-zinc-950" :disabled="isSaving" @click="confirmWalletChange">
+              {{ pendingWalletCurrency.auto_create_wallets ? 'Confirm stop' : 'Confirm creation' }}
+            </button>
+            <button type="button" :disabled="isSaving" @click="pendingWalletCurrency = null">Cancel</button>
+          </div>
+        </div>
         <div v-if="currencies.length > 0" class="overflow-x-auto">
           <table class="min-w-full divide-y divide-zinc-800 text-left text-sm">
             <thead class="bg-zinc-950/40 text-zinc-300">
@@ -296,6 +340,7 @@ onMounted(async () => {
                 <th class="px-4 py-3 font-medium">Precision</th>
                 <th class="px-4 py-3 font-medium">Default</th>
                 <th class="px-4 py-3 font-medium">Enabled</th>
+                <th class="px-4 py-3 font-medium">Automatic wallets</th>
                 <th class="px-4 py-3 font-medium">Sort Order</th>
               </tr>
             </thead>
@@ -327,6 +372,20 @@ onMounted(async () => {
                   >
                     {{ currency.is_enabled ? 'Yes' : 'No' }}
                   </span>
+                </td>
+                <td class="whitespace-nowrap px-4 py-3" @click.stop>
+                  <span :class="currency.auto_create_wallets ? 'text-emerald-300' : 'text-zinc-400'">
+                    {{ currency.auto_create_wallets ? (currency.is_enabled ? 'On' : 'Paused') : 'Off' }}
+                  </span>
+                  <button
+                    v-if="!currency.is_default && (currency.is_enabled || currency.auto_create_wallets)"
+                    type="button"
+                    class="ml-3 text-amber-300 hover:underline disabled:opacity-50"
+                    :disabled="isSaving"
+                    @click="pendingWalletCurrency = currency"
+                  >
+                    {{ currency.auto_create_wallets ? 'Stop creating' : 'Create wallets' }}
+                  </button>
                 </td>
                 <td class="px-4 py-3">{{ currency.sort_order }}</td>
               </tr>

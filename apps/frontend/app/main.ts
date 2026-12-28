@@ -12,11 +12,13 @@ import { usePlayerAuth } from './composables/usePlayerAuth'
 import { usePlayerWallets } from './composables/usePlayerWallets'
 import { useCountryBlocking } from './composables/useCountryBlocking'
 import { demoHead, demoTitle, isTsadaDemo } from '../shared/tsadaDemo'
+import { configureAppearance, selectThemeProfile, type Appearance } from './composables/useAppearance'
 import './assets/css/main.css'
 
 type CountryAccess = {
   is_allowed: boolean
   maintenance?: SiteNotice
+  appearance?: Appearance
   country_code?: string
   incident_id?: string
   error_description?: string
@@ -27,6 +29,7 @@ async function readAccess() {
   const { data } = await ofetch<{ data: CountryAccess }>('/api/public/country-access', {
     baseURL: config.apiBaseUrl, retry: 0, cache: 'no-store', timeout: 8000,
   })
+  configureAppearance(data.appearance)
   return data
 }
 
@@ -142,7 +145,8 @@ async function start() {
     return
   }
   monitorAccess()
-  const { restoreSession } = usePlayerAuth()
+  const { restoreSession, player } = usePlayerAuth()
+  watch(() => player.value?.id, selectThemeProfile, { immediate: true, flush: 'sync' })
   const isCallback = /^\/auth\/oauth\/callback\/?$/i.test(location.pathname)
   void bootstrap.start().then(() => {
     const id = bootstrap.data.value?.data?.tracking?.google_tag_id?.trim()

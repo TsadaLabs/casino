@@ -61,6 +61,7 @@ sql upgrade_main_test "WITH u AS (INSERT INTO users(email,role,email_verified_at
  SELECT p.id,c.id,'XBT','BTC','deposit',true,'local' FROM providers p,currencies c WHERE p.slug='cpay' AND c.code='BTC';"
 for attempt in 1 2; do
   compose run --rm -T --no-deps -e 'CASINO_MIGRATE_DSN=postgres://postgres@go-postgres:5432/upgrade_main_test?sslmode=disable' go-install
+  test "$(sql upgrade_main_test "SELECT bool_and(auto_create_wallets = is_enabled) FROM currencies")" = t
   test "$(sql upgrade_main_test "SELECT to_regclass('personal_access_tokens') IS NULL AND NOT EXISTS (SELECT FROM access_tokens) AND (SELECT is_called AND last_value=1 FROM access_tokens_id_seq) AND EXISTS(SELECT FROM users WHERE email='upgrade@example.test' AND role='admin')")" = t
   test "$(sql upgrade_main_test "SELECT count(*), count(*) FILTER (WHERE is_active) FROM providers")" = '8|1'
   test "$(sql upgrade_main_test "SELECT count(*) FROM providers WHERE slug='cpay' AND name='Custom' AND config->>'custom'='true' AND is_active")" = 1

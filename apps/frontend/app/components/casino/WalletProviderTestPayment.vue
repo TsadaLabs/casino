@@ -205,7 +205,7 @@ const submit = async () => {
 
     <button
       type="button"
-      class="w-full rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+      class="w-full rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60"
       :disabled="isSubmitting || !selectedRouteId || (direction === 'deposit' ? !currencyId : !walletId)"
       @click="submit"
     >

@@ -20,7 +20,8 @@ x-bootstrap: &bootstrap
   CASINO_SLOTS_DATABASE: casino_slots_test
   CASINO_MIGRATE_DSN: postgres://postgres@go-postgres:5432/casino_main_test?sslmode=disable
 x-runtime: &runtime
-  image: open-casino-standalone:local-test
+  # Concurrent suites may be testing different schema versions.
+  image: open-casino-standalone:${COMPOSE_PROJECT_NAME:?required}
   pull_policy: never
   profiles: [test]
   networks: [go-private]

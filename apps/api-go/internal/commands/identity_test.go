@@ -58,6 +58,9 @@ func TestIsolatedIdentity(t *testing.T) {
 	if request("GET", "me", "1|old-installation", nil).status != 401 {
 		t.Fatal("invalid token accepted")
 	}
+	if _, err := db.Exec(ctx, "INSERT INTO currencies(name,code,precision,is_enabled) VALUES('Game only','XGAME',2,true)"); err != nil {
+		t.Fatal(err)
+	}
 	first := request("POST", "auth/start", "", fields{"identifier": "new@example.test", "intent": "register", "terms_accepted": true})
 	if first.status != 200 || code == "" {
 		t.Fatalf("challenge creation returned %d", first.status)
@@ -78,6 +81,14 @@ func TestIsolatedIdentity(t *testing.T) {
 	token, _ := a.data["token"].(string)
 	if len(token) != 43 || request("GET", "me", token, nil).status != 200 {
 		t.Fatal("new player cannot sign in")
+	}
+	var selected string
+	var gameWallets int
+	err = db.QueryRow(ctx, `SELECT c.code,(SELECT count(*) FROM wallets w JOIN currencies x ON x.id=w.currency_id
+ WHERE w.user_id=u.id AND x.code='XGAME') FROM users u JOIN wallets w ON u.selected_wallet_id=w.id
+ JOIN currencies c ON c.id=w.currency_id WHERE u.email='new@example.test'`).Scan(&selected, &gameWallets)
+	if err != nil || selected != "USDT" || gameWallets != 0 {
+		t.Fatalf("registration wallets: default=%s game wallets=%d err=%v", selected, gameWallets, err)
 	}
 	var validTTL bool
 	if err := db.QueryRow(ctx, "SELECT expires_at-created_at=interval '168 hours' FROM access_tokens WHERE user_id=(SELECT id FROM users WHERE email='new@example.test')").Scan(&validTTL); err != nil || !validTTL {

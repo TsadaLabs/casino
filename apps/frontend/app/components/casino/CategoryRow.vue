@@ -63,7 +63,7 @@ const props = defineProps<{
 @media (min-width: 1024px) {
   .category-row-scroll {
     scrollbar-width: thin;
-    scrollbar-color: rgba(16, 185, 129, 0.55) transparent;
+    scrollbar-color: rgb(var(--casino-accent, 16 185 129) / 0.55) transparent;
   }
 
   .category-row-scroll::-webkit-scrollbar {
@@ -76,12 +76,12 @@ const props = defineProps<{
   }
 
   .category-row-scroll::-webkit-scrollbar-thumb {
-    background: rgba(16, 185, 129, 0.55);
+    background: rgb(var(--casino-accent, 16 185 129) / 0.55);
     border-radius: 9999px;
   }
 
   .category-row-scroll::-webkit-scrollbar-thumb:hover {
-    background: rgba(52, 211, 153, 0.8);
+    background: rgb(var(--casino-accent, 52 211 153) / 0.8);
   }
 }
 </style>

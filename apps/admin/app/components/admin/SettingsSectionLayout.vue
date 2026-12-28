@@ -4,6 +4,7 @@ const route = useRoute()
 const settingsMenu = [
   { label: 'General', to: '/settings' },
   { label: 'Branding', to: '/settings/branding' },
+  { label: 'Appearance', to: '/settings/appearance' },
   { label: 'Maintenance', to: '/settings/maintenance' },
   { label: 'Email', to: '/settings/email' },
   { label: 'Security', to: '/settings/security' },

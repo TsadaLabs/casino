@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { playerTheme } from './theme'
 import vue from '@vitejs/plugin-vue'
 import tailwind from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
@@ -28,7 +29,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     },
   ],
   resolve: { alias: { '~': fileURLToPath(new URL('./app', import.meta.url)) } },
-  css: { postcss: { plugins: [tailwind({ content: ['./app/**/*.{ts,vue}'] }), autoprefixer()] } },
+  css: { postcss: { plugins: [tailwind({ theme: { extend: playerTheme }, content: ['./app/**/*.{ts,vue}'] }), autoprefixer()] } },
   server: { allowedHosts: ['app.tsadacasino.local'], strictPort: true },
   build: { copyPublicDir: !isSsrBuild, manifest: !isSsrBuild },
 }))

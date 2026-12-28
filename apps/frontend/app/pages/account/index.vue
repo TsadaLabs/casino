@@ -3,6 +3,7 @@ import { ofetch } from 'ofetch'
 import { config } from '~/config'
 import { usePlayerAuth } from '~/composables/usePlayerAuth'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import AccountThemeCard from '~/components/casino/account/AccountThemeCard.vue'
 import ActiveSessions from '~/components/casino/account/ActiveSessions.vue'
 import AccountEmailVerificationCard from '~/components/casino/account/AccountEmailVerificationCard.vue'
 import AccountRankProgressCard from '~/components/casino/account/AccountRankProgressCard.vue'
@@ -191,6 +192,7 @@ onUnmounted(() => {
       @verify-email="verifyEmail"
       @update:email-otp-code="emailOtpCode = $event"
     />
+    <AccountThemeCard />
     <ActiveSessions />
   </div>
 </template>

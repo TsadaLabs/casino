@@ -33,7 +33,7 @@ The dashboard uses authenticated `GET /api/admin/providers/tsada-rgs` and POST a
 
 ## Choose separate wallet and game currencies
 
-1. Assign NGN to the relevant RGS games. In Casino, add or enable Nigerian Naira (`NGN`, symbol ₦, precision 2) and sync the catalog again. The usual Casino wallet provisioning policy still applies for enabled currencies. A separate NGN balance is unnecessary for play from USDT.
+1. Assign NGN to the relevant RGS games. In **Settings → Currencies**, add Nigerian Naira (`NGN`, symbol ₦, precision 2) with **Enabled** checked. Leave **Automatic wallets** off and sync the catalog again. Players can use a USDT wallet for an NGN game. If NGN already existed before migration 014, check its [wallet settings](go-runtime.md#currency-and-wallet-creation) first.
 2. Configure a test quote for each supported pair or supply current quotes in `exchange_rates`. A configured pair takes precedence and remains fixed until the API reloads its configuration. Otherwise Casino uses the newest direct or reverse quote up to one hour old. It never infers parity. Missing or invalid quotes block the launch with HTTP 422.
 3. Select the funds wallet in the site header. The game page lists only currencies from that game’s catalog entry. Changing the header wallet applies to the next launch. An active session keeps its original wallet. For `POST /api/player/sessions`, send the game's `currency_id` and optionally `wallet_currency_id` for a Tsada RGS test wallet session. Omitting the latter selects a matching wallet. The server checks ownership, availability and game policy. The response includes both codes and a display quote (`game_per_wallet`) for converted sessions. Demo uses only the game currency.
 

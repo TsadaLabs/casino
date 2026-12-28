@@ -68,13 +68,57 @@ func (s *suite) regressions(t *testing.T) {
 		s.request(t, "DELETE", first, s.admin, nil, 422)
 		s.request(t, "PATCH", first, s.admin, object{"is_enabled": false}, 422)
 		body := object{"code": "XTS", "name": "Synthetic", "precision": 6, "is_enabled": true, "is_default": true}
-		id := s.request(t, "POST", path, s.admin, body, 201)["data"].(object)["id"]
+		s.request(t, "POST", path, s.admin, body, 422)
+		body["is_default"] = false
+		created := s.request(t, "POST", path, s.admin, body, 201)["data"].(object)
+		id := created["id"]
+		url := fmt.Sprintf("%s/%v", path, id)
+		policy := url + "/wallet-provisioning"
+		if created["auto_create_wallets"] != false {
+			t.Fatal("new currency enabled wallet creation")
+		}
+		checkWallets := func(enabled bool, events int) {
+			t.Helper()
+			var total, players, changes int
+			err := s.db.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM wallets WHERE currency_id=$1 AND type='funds' AND balance_minor=0),
+ (SELECT count(*) FROM users WHERE role='player'),
+ (SELECT count(*) FROM events WHERE event_type='currency.wallet_provisioning.updated' AND event_details->>'currency_id'=$1::bigint::text)`, int64(id.(float64))).Scan(&total, &players, &changes)
+			if err != nil || players == 0 || (enabled && total != players) || (!enabled && total != 0) || changes != events {
+				t.Fatalf("wallets=%d players=%d events=%d err=%v", total, players, changes, err)
+			}
+		}
+		checkWallets(false, 0)
+		enable := object{"enabled": true}
+		stop := object{"enabled": false}
+		s.request(t, "PUT", first+"/wallet-provisioning", s.admin, stop, 422)
+		s.request(t, "PUT", policy, s.player, enable, 403)
+		s.request(t, "PUT", policy, s.admin, object{}, 422)
+		s.request(t, "PATCH", url, s.admin, object{"is_default": true}, 422)
+		s.request(t, "PATCH", url, s.admin, object{"is_enabled": false}, 200)
+		s.request(t, "PUT", policy, s.admin, enable, 422)
+		s.request(t, "PATCH", url, s.admin, object{"is_enabled": true, "auto_create_wallets": true}, 200)
+		checkWallets(false, 0)
+		t.Run("concurrent activation", func(t *testing.T) {
+			for range 2 {
+				t.Run("create", func(t *testing.T) {
+					t.Parallel()
+					s.request(t, "PUT", policy, s.admin, enable, 200)
+				})
+			}
+		})
+		checkWallets(true, 1)
+		if s.request(t, "GET", url, s.admin, nil, 200)["data"].(object)["auto_create_wallets"] != true {
+			t.Fatal("wallet policy was not saved")
+		}
+		s.request(t, "PATCH", url, s.admin, object{"is_default": true}, 200)
 		s.request(t, "POST", path, s.admin, body, 422)
 		if s.request(t, "GET", first, s.admin, nil, 200)["data"].(object)["is_default"] != false {
 			t.Fatal("multiple defaults")
 		}
 		s.request(t, "PATCH", first, s.admin, object{"is_default": true}, 200)
-		url := fmt.Sprintf("%s/%v", path, id)
+		s.request(t, "PUT", policy, s.admin, stop, 200)
+		checkWallets(true, 2)
 		s.request(t, "DELETE", url, s.admin, nil, 422)
 		s.request(t, "PATCH", url, s.admin, object{"precision": 2}, 409)
 		body["code"], body["is_enabled"], body["is_default"] = "XXX", false, false

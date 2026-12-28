@@ -35,6 +35,9 @@ func (s apiService) saveDefaultResource(w http.ResponseWriter, r *http.Request, 
 	table := resource.table
 	columns := strings.Join(resource.columns, ",")
 	fieldsSQL := "id," + columns
+	if resource.kind == currencyKind {
+		fieldsSQL += ",auto_create_wallets"
+	}
 	missing := func() {
 		send(w, 404, fields{"message": `No query results for model [App\Models\` + resource.model + `] ` + rawID})
 	}
@@ -97,13 +100,13 @@ func (s apiService) saveDefaultResource(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		if resource.kind == currencyKind {
-			used, err := hasWallets(ctx, tx, id)
+			used, err := currencyInUse(ctx, tx, id)
 			if err != nil {
 				fail(w, err)
 				return
 			}
 			if used {
-				invalid(w, "currency", "Currency with wallets cannot be deleted. Disable it instead.")
+				invalid(w, "currency", "A currency used by wallets or games cannot be deleted. Disable it instead.")
 				return
 			}
 		}
@@ -120,13 +123,13 @@ func (s apiService) saveDefaultResource(w http.ResponseWriter, r *http.Request, 
 	}
 	if resource.kind == currencyKind && !create {
 		if precision, ok := patch["precision"].(int32); ok && fmt.Sprint(precision) != fmt.Sprint(current["precision"]) {
-			used, err := hasWallets(ctx, tx, id)
+			used, err := currencyInUse(ctx, tx, id)
 			if err != nil {
 				fail(w, err)
 				return
 			}
 			if used {
-				send(w, 409, fields{"message": "Currency precision cannot change while wallets exist."})
+				send(w, 409, fields{"message": "Currency precision cannot change while wallets or games use it."})
 				return
 			}
 		}
@@ -155,7 +158,7 @@ func (s apiService) saveDefaultResource(w http.ResponseWriter, r *http.Request, 
 		invalid(w, "is_default", "Default "+noun+" cannot be unset directly. Set another default "+noun+" first.")
 		return
 	}
-	if create {
+	if create && resource.kind != currencyKind {
 		var hasDefault bool
 		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM "+table+" WHERE is_default)").Scan(&hasDefault); err != nil {
 			fail(w, err)
@@ -166,6 +169,10 @@ func (s apiService) saveDefaultResource(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if current["is_default"] == true {
+		if resource.kind == currencyKind && current["auto_create_wallets"] != true {
+			invalid(w, "is_default", "Create player wallets before setting this currency as the default.")
+			return
+		}
 		current["is_enabled"] = true
 		if _, err = tx.Exec(ctx, "UPDATE "+table+" SET is_default=false,updated_at=now() WHERE id<>$1 AND is_default", id); err != nil {
 			fail(w, err)
@@ -195,12 +202,6 @@ func (s apiService) saveDefaultResource(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		fail(w, err)
 		return
-	}
-	if resource.kind == currencyKind && result["is_enabled"] == true {
-		if err = provisionWallets(ctx, tx, result["id"].(int64)); err != nil {
-			fail(w, err)
-			return
-		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		fail(w, err)

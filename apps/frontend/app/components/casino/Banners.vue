@@ -135,10 +135,10 @@ watch([banners, maxIndex], () => {
 
               <div class="absolute inset-0 flex items-center px-5 py-4 sm:px-8 lg:px-12 xl:px-16">
                 <div class="max-w-[62%] sm:max-w-md lg:max-w-[460px]">
-                  <h2 class="text-2xl font-bold leading-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.95)] sm:text-3xl lg:text-5xl">
+                  <h2 class="text-2xl font-bold leading-tight text-[#fff] [text-shadow:0_2px_12px_rgba(0,0,0,0.95)] sm:text-3xl lg:text-5xl">
                     {{ banner.title }}
                   </h2>
-                  <p v-if="banner.subtitle" class="mt-2 text-sm leading-snug text-slate-100 [text-shadow:0_2px_10px_rgba(0,0,0,0.95)] sm:text-base lg:mt-3 lg:text-xl">
+                  <p v-if="banner.subtitle" class="mt-2 text-sm leading-snug text-[#f1f5f9] [text-shadow:0_2px_10px_rgba(0,0,0,0.95)] sm:text-base lg:mt-3 lg:text-xl">
                     {{ banner.subtitle }}
                   </p>
 

@@ -30,7 +30,7 @@ const props = defineProps<{
 @media (min-width: 1024px) {
   .publishers-menu-scroll {
     scrollbar-width: thin;
-    scrollbar-color: rgba(16, 185, 129, 0.7) rgba(148, 163, 184, 0.14);
+    scrollbar-color: rgb(var(--casino-accent, 16 185 129) / 0.7) rgb(var(--casino-muted, 148 163 184) / 0.14);
   }
 
   .publishers-menu-scroll::-webkit-scrollbar {
@@ -38,18 +38,18 @@ const props = defineProps<{
   }
 
   .publishers-menu-scroll::-webkit-scrollbar-track {
-    background: rgba(148, 163, 184, 0.14);
+    background: rgb(var(--casino-muted, 148 163 184) / 0.14);
     border-radius: 9999px;
   }
 
   .publishers-menu-scroll::-webkit-scrollbar-thumb {
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.9), rgba(5, 150, 105, 0.85));
+    background: linear-gradient(90deg, rgb(var(--casino-accent, 16 185 129) / 0.9), rgb(var(--casino-accent, 5 150 105) / 0.85));
     border-radius: 9999px;
-    border: 2px solid rgba(148, 163, 184, 0.14);
+    border: 2px solid rgb(var(--casino-muted, 148 163 184) / 0.14);
   }
 
   .publishers-menu-scroll::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(90deg, rgba(52, 211, 153, 0.95), rgba(16, 185, 129, 0.9));
+    background: linear-gradient(90deg, rgb(var(--casino-accent, 52 211 153) / 0.95), rgb(var(--casino-accent, 16 185 129) / 0.9));
   }
 }
 </style>

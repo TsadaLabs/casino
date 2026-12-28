@@ -30,7 +30,7 @@ func (api catalog) registerReferenceReads(mux *routeMux) {
 	for table, resource := range map[string]referenceTable{
 		"countries":  {"Country", "c.id,c.code,c.name,c.phone_code,c.is_restricted,c.is_enabled,c.sort_order", 500},
 		"languages":  {"Language", "c.id,c.code,c.name,c.native_name,c.locale,c.is_default,c.is_enabled,c.sort_order", 500},
-		"currencies": {"Currency", currencyFields, 100},
+		"currencies": {"Currency", currencyFields + ",c.auto_create_wallets", 100},
 	} {
 		path := "GET /api/admin/" + table
 		selectSQL := "SELECT " + resource.columns + " FROM " + table + " c"

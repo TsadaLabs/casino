@@ -7,10 +7,19 @@ import (
 	"open-casino/api-go/internal/catalogsql"
 )
 
+// The built-in palettes are also the reset values in the dashboard.
+const defaultAppearance = `'{
+ "mode":"auto","allow_switch":true,
+ "dark":{"background":"#020617","surface":"#0f172a","raised":"#1e293b","border":"#334155","text":"#f1f5f9","muted":"#94a3b8","accent":"#10b981","on_accent":"#020617","link":"#6ee7b7"},
+ "light":{"background":"#f1f5f9","surface":"#ffffff","raised":"#e2e8f0","border":"#cbd5e1","text":"#0f172a","muted":"#475569","accent":"#047857","on_accent":"#ffffff","link":"#065f46"}
+}'::json`
+const savedAppearance = `(SELECT payload FROM settings WHERE "group"='site' AND name='appearance')`
+
 // Project only the fields exposed by the corresponding Laravel resource.
 // In particular, never serialize a settings group or a provider config wholesale.
 func (api catalog) registerSettings(mux *routeMux) {
 	for path, sql := range map[string]string{
+		"appearance":     `SELECT json_build_object('current',` + savedAppearance + `,'defaults',` + defaultAppearance + `)`,
 		"exchange-rates": catalogsql.LatestRates,
 		"maintenance": `SELECT coalesce((SELECT payload FROM settings WHERE "group"='site' AND name='maintenance'),
    '{"mode":"open","headline":"","accent":"","message":"","footer":""}'::json)`,

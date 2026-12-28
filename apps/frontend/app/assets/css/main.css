@@ -14,3 +14,13 @@ body {
 @media (scripting: enabled) {
   #app[inert] { visibility: hidden; }
 }
+
+:root[data-theme="light"] {
+  --casino-error: 159 18 57;
+  --casino-error-surface: 254 205 211;
+  --casino-warning: 146 64 14;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) body { background-color: #f1f5f9; }
+}

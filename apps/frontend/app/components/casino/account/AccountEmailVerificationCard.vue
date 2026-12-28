@@ -74,7 +74,7 @@ const onEmailOtpInput = (event: Event) => {
         <button
           type="submit"
           :disabled="props.isVerifyingEmailOtp"
-          class="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+          class="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {{ props.isVerifyingEmailOtp ? 'Verifying...' : 'Submit code' }}
         </button>

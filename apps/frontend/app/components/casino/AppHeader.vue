@@ -129,7 +129,7 @@ onMounted(async () => {
           </RouterLink>
           <RouterLink
             to="/register"
-            class="auth-link rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 sm:px-4 sm:text-sm"
+            class="auth-link rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-action-hover sm:px-4 sm:text-sm"
           >
             Register
           </RouterLink>

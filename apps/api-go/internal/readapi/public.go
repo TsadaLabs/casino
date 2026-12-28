@@ -37,22 +37,26 @@ func (api catalog) countryAccess(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	if data["is_allowed"] == true {
-		var page json.RawMessage
-		err = api.db.QueryRow(r.Context(), `SELECT coalesce((
- SELECT json_build_object('mode',payload->>'mode','headline',payload->>'headline',
+	// Deliver colors before the first paint, including direct links and notices.
+	// With no saved overrides the existing dark CSS remains the fallback.
+	var page, appearance json.RawMessage
+	err = api.db.QueryRow(r.Context(), `SELECT
+ CASE WHEN theme->'dark' = defaults->'dark' THEN theme - 'dark' ELSE theme END,
+ CASE WHEN $1 THEN (SELECT json_build_object('mode',payload->>'mode','headline',payload->>'headline',
  'accent',payload->>'accent','message',payload->>'message','footer',payload->>'footer',
  'branding',(SELECT json_object_agg(name,payload) FROM settings WHERE "group"='general'
  AND name IN ('name','horizontal_logo_url','square_logo_url')))
  FROM settings WHERE "group"='site' AND name='maintenance'
- AND payload->>'mode' IN ('coming_soon','maintenance')), 'null'::json)`).Scan(&page)
-		if err != nil {
-			failure(w, err)
-			return
-		}
-		if string(page) != "null" && len(page) > 0 {
-			data["maintenance"] = page
-		}
+ AND payload->>'mode' IN ('coming_soon','maintenance')) END
+ FROM (SELECT coalesce(`+savedAppearance+`,`+defaultAppearance+`)::jsonb AS theme,
+              `+defaultAppearance+`::jsonb AS defaults) appearance`, data["is_allowed"]).Scan(&appearance, &page)
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	data["appearance"] = appearance
+	if len(page) > 0 && string(page) != "null" {
+		data["maintenance"] = page
 	}
 	respond(w, 200, map[string]any{"data": data})
 }

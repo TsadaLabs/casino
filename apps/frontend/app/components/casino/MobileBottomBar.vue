@@ -121,8 +121,8 @@ watch(menuOpen, (open, _, onCleanup) => {
 
 .island {
   @apply pointer-events-auto rounded-full p-1;
-  background: #192126;
-  box-shadow: inset 0 1px 0 #475762, 0 3px 10px rgb(0 0 0 / 35%);
+  background: rgb(var(--casino-surface, 25 33 38));
+  box-shadow: inset 0 1px 0 rgb(var(--casino-border, 71 87 98)), 0 3px 10px rgb(0 0 0 / 35%);
 }
 
 .action {
@@ -138,7 +138,7 @@ watch(menuOpen, (open, _, onCleanup) => {
 }
 
 .action:is([aria-current="page"], [aria-expanded="true"], .selected, :active) svg {
-  background: #344149;
+  background: rgb(var(--casino-raised, 52 65 73));
 }
 
 @media (max-width: 359px) {

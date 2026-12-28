@@ -78,7 +78,7 @@ onMounted(async () => {
 
         <RouterLink
           :to="backPath"
-          class="inline-flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 transition hover:bg-emerald-400"
+          class="inline-flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 transition hover:bg-action-hover"
         >
           {{ backLabel }}
         </RouterLink>

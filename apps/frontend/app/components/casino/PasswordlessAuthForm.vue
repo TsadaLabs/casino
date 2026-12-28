@@ -259,7 +259,7 @@ onUnmounted(stopCountdown)
 
           <button
             type="submit"
-            class="w-full rounded-lg bg-emerald-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+            class="w-full rounded-lg bg-emerald-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60"
             :disabled="isSubmitting || isConfigLoading || Boolean(configError)"
           >
             {{ isSubmitting ? 'Sending code...' : submitLabel }}
@@ -338,7 +338,7 @@ onUnmounted(stopCountdown)
 
           <button
             type="submit"
-            class="w-full rounded-lg bg-emerald-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+            class="w-full rounded-lg bg-emerald-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60"
             :disabled="isSubmitting || otpCode.length !== 6"
           >
             {{ isSubmitting ? 'Verifying...' : 'Verify and continue' }}

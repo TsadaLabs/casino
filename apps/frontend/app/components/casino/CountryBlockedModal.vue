@@ -172,7 +172,7 @@ const trapCountriesFocus = (event: KeyboardEvent) => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-[100] grid min-h-screen place-items-center overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.12),_transparent_38%),linear-gradient(to_bottom,_#020617,_#0f172a)] p-4 sm:p-6">
+  <div class="fixed inset-0 z-[100] grid min-h-screen place-items-center overflow-y-auto country-screen p-4 sm:p-6">
     <section role="dialog" aria-modal="true" aria-labelledby="country-block-title" :aria-hidden="isCountriesOpen ? 'true' : undefined" class="w-full max-w-2xl rounded-3xl border border-slate-700/70 bg-slate-900/90 p-5 text-left shadow-2xl shadow-slate-950/60 backdrop-blur sm:p-8">
       <header class="flex items-center gap-4 sm:gap-5">
         <div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-700 bg-slate-950 shadow-lg shadow-slate-950/50 sm:h-20 sm:w-20">
@@ -365,3 +365,10 @@ const trapCountriesFocus = (event: KeyboardEvent) => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.country-screen {
+  background: radial-gradient(circle at top, rgb(var(--casino-accent, 16 185 129) / .12), transparent 38%),
+    linear-gradient(rgb(var(--casino-background, 2 6 23)), rgb(var(--casino-surface, 15 23 42)));
+}
+</style>

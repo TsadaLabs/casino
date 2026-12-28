@@ -1,4 +1,6 @@
-# Working in TsadaLabs Casino
+# Working in Tsada Casino
+
+**Tsada Casino** is an open-source casino platform by **TsadaLabs**. Use the official name **Tsada Casino** in the UI, README, documentation, package descriptions and release notes. Describe the product as open source. Avoid “Open Casino” and “TsadaLabs Casino” as current product names. Preserve exact technical identifiers and historical references.
 
 ## Find the owner of a change
 
