@@ -52,6 +52,8 @@ sql "UPDATE countries SET is_restricted=true WHERE code='CY';
 test_hash="$(printf '%s' "$TEST_PLAYER_TOKEN" | openssl dgst -sha256 -binary | openssl base64 -A)"
 sql "WITH p AS (INSERT INTO users(email,role,email_verified_at,created_at,updated_at)
   VALUES ('browser@example.test','player',now(),now(),now()) RETURNING id)
+  , test_wallet AS (INSERT INTO wallets(user_id,currency_id,type,created_at,updated_at)
+    SELECT p.id,c.id,'funds',now(),now() FROM p CROSS JOIN currencies c WHERE c.code='USDT')
   INSERT INTO access_tokens(user_id,device_name,token_hash,expires_at)
   SELECT id,'Test browser',decode('$test_hash','base64'),now()+interval '1 hour' FROM p"
 compose run --rm -T --no-deps release-browser node browser.mjs

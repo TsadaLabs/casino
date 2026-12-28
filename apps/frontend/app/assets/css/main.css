@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-html {
+html:not(:has(.game-view.expanded)) {
   scrollbar-gutter: stable;
 }
 
