@@ -5,7 +5,8 @@
 - [x] 1. Compact mobile launch card. Put the cover beside the title, publisher and RTP. Keep currency and launch buttons below, with no duplicate Lobby link.
 - [x] 2. [Save Game](save-game-plan.md). Let signed-in players save, find and remove games across devices.
 - [x] 3. [Favorites in the lobby](save-game-plan.md#lobby-carousel). Show saved games that are still available to the player.
-- [x] 4. Fullscreen and a separate play route. Remember the display preference and return to game details on Back without relaunching.
+- [x] 4. Mobile fullscreen and a separate play route. Remember the display preference and return to game details on Back without relaunching.
+  - [x] Desktop player. Open supported games in Demo and let players switch to wallet play from the toolbar.
 - [ ] 5. Publisher card. Show the studio logo and name with a link to its catalog.
 - [ ] 6. Game Insights. Expand to show available game facts and rules. Omit unknown values.
 - [ ] 7. More from this publisher. Show other available titles and hide the row when empty.

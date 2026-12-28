@@ -4,6 +4,15 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.7.2 - 2026-12-28
+
+### Desktop game player
+
+- Open supported games in Demo on desktop. Use the toolbar below the game to select a currency, enter fullscreen or switch to Real Play. Tsada RGS test wallets show Test Play.
+- Starting wallet play requires an explicit choice after signing in. Refreshing the page opens Demo again. Providers that require a redirect show a Continue button.
+- Fullscreen shows only the game. Press Escape on desktop or use browser Back on mobile to leave fullscreen.
+- No database changes are required when upgrading from 0.7.1.
+
 ## 0.7.1 - 2026-12-28
 
 ### Game navigation and fullscreen

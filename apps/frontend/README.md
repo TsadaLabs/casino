@@ -27,11 +27,11 @@ When tracking is configured, the player records anonymous visits after the count
 
 ## Game navigation
 
-Play and Demo push `/games/:slug/play` from the game details page. Only an explicit launch supplies the in-memory request. The player creates one session and keeps the provider URL out of Vue Router history and web storage. A provider that requires top-level navigation replaces the play route with its launch URL.
+On desktop, opening or reloading `/games/:slug` starts an inline Demo when the game supports it. The toolbar switches between Demo and Real Play (Test Play for a Tsada RGS test wallet). Wallet play always requires a signed-in player and a deliberate click, including after login. Changing the demo currency starts another demo. Currency is locked during wallet play. Redirect-only providers require a separate click to leave the page. Fullscreen expands only the game. Press Escape to return to the toolbar.
 
-Back and Close return to details with the chosen currency. Forward, reload and direct visits never create a session. If a provider adds its own browser history entries inside the iframe, the browser can traverse those first. The casino does not intercept swipe gestures.
+Touch devices, narrow screens and short landscape windows use the launch card. Play and Demo push `/games/:slug/play` with an in-memory request. A provider that requires top-level navigation replaces the play route with its launch URL. Back and Close return to details with the chosen currency. Forward, reload and direct visits to the play route never create a session. The card remembers the fullscreen preference on the device when storage is available. Fullscreen fills the browser viewport without casino controls. Use browser Back to return to game details.
 
-Fullscreen expands the game within the browser viewport. The default is on for narrow screens and short landscape windows. The card saves the choice on the device when storage is available. Expanding or restoring during play affects only the current display and never replaces the iframe.
+The layout is chosen on entry so resizing or rotating the device keeps the iframe running. The player keeps provider URLs out of Vue Router history and web storage. If a provider adds history entries inside the iframe, the browser can traverse those first. The casino does not intercept swipe gestures.
 
 ## Cloudflare
 

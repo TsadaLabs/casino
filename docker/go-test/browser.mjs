@@ -16,35 +16,48 @@ async function checkLogout(page, role, token) {
   assert.equal(me.status, 401)
 }
 
+async function mockGame(page) {
+  const launches = []
+  const fixture = {
+    frames: 0, launches, fail: false, redirect: false,
+    game: {
+      id: 1, slug: 'routing-fixture', name: 'Test game',
+      currencies: [{ id: 1, code: 'USD', name: 'Dollar' }, { id: 2, code: 'EUR', name: 'Euro' }],
+    },
+  }
+  await page.route('**/*', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const headers = { 'access-control-allow-origin': frontend, 'access-control-allow-headers': 'authorization,content-type' }
+    if (url.origin === 'https://player.example.test') {
+      fixture.frames++
+      return route.fulfill({ contentType: 'text/html', body: '<p>Game ready</p><span>' + url.pathname + '</span>' })
+    }
+    if (url.origin === api && url.pathname === '/api/public/games/routing-fixture') {
+      return route.fulfill({ headers, json: { data: fixture.game } })
+    }
+    if (url.origin === api && ['/api/public/sessions', '/api/player/sessions'].includes(url.pathname)) {
+      if (request.method() === 'OPTIONS') return route.fulfill({ headers, status: 204 })
+      const body = request.postDataJSON()
+      launches.push({ ...body, path: url.pathname })
+      if (fixture.fail) return route.fulfill({ headers, status: 502, json: { message: 'Fixture unavailable' } })
+      return route.fulfill({ headers, json: { data: {
+        redirect_url: 'https://player.example.test/' + body.session_type, presentation: fixture.redirect ? 'redirect' : 'iframe',
+      } } })
+    }
+    return [frontend, api].includes(url.origin) ? route.continue() : route.abort()
+  })
+  return fixture
+}
+
 // Exercise real browser history and the production nginx routes with a synthetic player.
 async function checkGameHistory(browser) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   page.setDefaultTimeout(8000)
   const details = frontend + '/games/routing-fixture'
   const play = details + '/play'
-  const launches = []
-  let frames = 0
-  await page.route('**/*', async route => {
-    const request = route.request()
-    const url = new URL(request.url())
-    const headers = { 'access-control-allow-origin': frontend, 'access-control-allow-headers': 'content-type' }
-    if (url.origin === 'https://player.example.test') {
-      frames++
-      return route.fulfill({ contentType: 'text/html', body: '<p>Game ready</p>' })
-    }
-    if (url.origin === api && url.pathname === '/api/public/games/routing-fixture') {
-      return route.fulfill({ headers, json: { data: {
-        id: 1, slug: 'routing-fixture', name: 'Test game',
-        currencies: [{ id: 1, code: 'USD', name: 'Dollar' }, { id: 2, code: 'EUR', name: 'Euro' }],
-      } } })
-    }
-    if (url.origin === api && url.pathname === '/api/public/sessions') {
-      if (request.method() === 'OPTIONS') return route.fulfill({ headers, status: 204 })
-      launches.push(request.postDataJSON())
-      return route.fulfill({ headers, json: { data: { redirect_url: 'https://player.example.test/fixture' } } })
-    }
-    return [frontend, api].includes(url.origin) ? route.continue() : route.abort()
-  })
+  const fixture = await mockGame(page)
+  const { launches } = fixture
   const demo = page.getByRole('button', { name: 'Demo', exact: true })
   const toggle = page.getByRole('switch', { name: 'Fullscreen' })
   const ready = page.frameLocator('iframe').getByText('Game ready')
@@ -63,11 +76,16 @@ async function checkGameHistory(browser) {
   await ready.waitFor()
   assert.equal(launches[0].session_type, 'demo')
   assert.equal(launches[0].currency_id, 2)
+  async function checkFullscreen() {
+    await ready.waitFor()
+    assert.equal(await page.locator('header:visible, nav:visible, button:visible').count(), 0)
+    assert.deepEqual(await page.locator('iframe').boundingBox(), { x: 0, y: 0, ...page.viewportSize() })
+  }
   await page.getByRole('button', { name: 'Expand game' }).click()
+  await checkFullscreen()
   await page.setViewportSize({ width: 844, height: 390 })
-  await page.getByRole('button', { name: 'Restore game size' }).click()
-  await ready.waitFor()
-  assert.equal(frames, 1)
+  await checkFullscreen()
+  assert.equal(fixture.frames, 1)
   await page.goBack()
   await demo.waitFor()
   assert.equal(page.url(), details)
@@ -75,22 +93,81 @@ async function checkGameHistory(browser) {
   await page.goForward()
   await page.waitForURL(details)
   assert.equal(launches.length, 1)
-  await toggle.check()
   await demo.click()
   await ready.waitFor()
   await page.getByRole('button', { name: 'Close game and return to details' }).click()
   await demo.waitFor()
   assert.equal(page.url(), details)
+  await toggle.check()
   await demo.click()
-  await ready.waitFor()
+  await checkFullscreen()
   await page.reload()
   await page.waitForURL(details)
   await demo.waitFor()
   assert.equal(await toggle.isChecked(), true)
   assert.equal(launches.length, 3)
-  assert.equal(frames, 3)
+  assert.equal(fixture.frames, 3)
   await page.close()
   console.log('PASS game history, fullscreen preference, rotation, Back, Forward, close and reload')
+}
+
+async function checkDesktopGame(browser) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 840 } })
+  page.setDefaultTimeout(8000)
+  const fixture = await mockGame(page)
+  const { launches } = fixture
+  const url = frontend + '/games/routing-fixture'
+  const frame = page.frameLocator('iframe')
+  const button = name => page.getByRole('button', { name, exact: true })
+  await page.goto(url)
+  await frame.getByText('/demo').waitFor()
+  assert.equal(launches[0].path, '/api/public/sessions')
+  assert.equal(await button('Demo').getAttribute('aria-pressed'), 'true')
+  await button('Real Play').click()
+  await page.waitForURL(frontend + '/login')
+  assert.equal(launches.length, 1)
+
+  // Use the same isolated account as the account smoke test. The session requests stay mocked.
+  await page.evaluate(token => localStorage.setItem('tsada.token', token), process.env.TEST_PLAYER_TOKEN)
+  await page.goto(url)
+  await frame.getByText('/demo').waitFor()
+  assert.equal(launches[1].path, '/api/player/sessions')
+  await page.getByLabel('Currency').selectOption('2')
+  await frame.getByText('/demo').waitFor()
+  assert.equal(launches.at(-1).currency_id, 2)
+  await button('Real Play').click()
+  await frame.getByText('/real').waitFor()
+  assert.equal(await button('Real Play').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.getByLabel('Currency').isDisabled(), true)
+  assert.equal(launches.at(-1).currency_id, 2)
+  assert.equal(launches.at(-1).path, '/api/player/sessions')
+  assert.equal(page.url(), url)
+  await page.setViewportSize({ width: 940, height: 680 })
+  await button('Demo').click()
+  await frame.getByText('/demo').waitFor()
+  assert.deepEqual(launches.map(x => x.session_type), ['demo', 'demo', 'demo', 'real', 'demo'])
+  assert.equal(fixture.frames, 5)
+
+  fixture.game.rgs = { has_demo: false, test_wallet: true }
+  await page.reload()
+  await button('Test Play').waitFor()
+  assert.equal(await button('Demo').isDisabled(), true)
+  assert.equal(launches.length, 5)
+  fixture.game.rgs = { has_demo: true, test_wallet: false }
+  fixture.fail = true
+  await page.reload()
+  await page.getByText('Fixture unavailable').waitFor()
+  assert.equal(await button('Test Play').isDisabled(), true)
+  fixture.fail = false
+  await button('Retry Demo').click()
+  await frame.getByText('/demo').waitFor()
+  fixture.redirect = true
+  await page.reload()
+  await button('Continue to Demo').waitFor()
+  assert.equal(page.url(), url)
+  assert.equal(launches.filter(x => x.session_type === 'real').length, 1)
+  await page.close()
+  console.log('PASS desktop demo, guest login, explicit wallet mode, currency, provider limits and retry')
 }
 
 let browser
@@ -391,6 +468,8 @@ try {
     await checkLogout(dashboard, 'admin', token)
     await dashboard.close()
   }
+  // Authenticated player visits affect the dashboard's initial presence count.
+  await checkDesktopGame(browser)
   {
     const player = await browser.newPage()
     const paymentUrl = api + '/api/public/bootstrap?scope=payments'

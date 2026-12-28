@@ -53,7 +53,7 @@ The [row](../apps/frontend/app/components/casino/FavoritesRow.vue) fetches the n
 | `favorites.viewed` | Optional UI analytics, once per visible list or row per view | Measure actual exposure, excluding prefetch |
 | `favorites.game.opened` | Optional UI analytics, after navigating from a saved item to its details | Measure rediscovery without requiring a launch |
 | `favorites.see_all.clicked` | Optional UI analytics, on See all in the lobby row | Measure intent to open the full list |
-| `game.launch.success` | Existing server event when the provider session is created | Optional downstream measure. Preserve `session_type` to separate demo and real modes. |
+| `game.launch.success` | Existing server event when the provider session is created | Optional downstream measure. Use `session_type` to separate modes. Desktop demos start on page entry, so a demo session alone does not indicate deliberate play. |
 
 Use the existing event envelope with server UUID, UTC timestamp, authenticated user ID and source `player_favorites`. Store the game ID, schema version and an allowlisted surface such as `game_details`, `favorites`, `lobby`, `search` or `unknown` in the details. Derive publisher ID from the catalog if needed. Treat the surface as an analytics hint. Do not send personal details, balances, launch URLs or access tokens. A failed request, duplicate write, catalog pause or cascade produces no player action event. Undo is a new transition. Use current rows for membership and distinct users for adoption.
 

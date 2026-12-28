@@ -6,7 +6,7 @@ import { usePlayerAuth } from '~/composables/usePlayerAuth'
 import { usePublicData } from '~/composables/usePublicData'
 import { useSeoMeta } from '~/composables/useSeoMeta'
 import { gameImageSrcset, resolveGameImageUrl } from '~/utils/gameImage'
-import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, defineAsyncComponent, nextTick, onBeforeUnmount, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { usePlayerWallets } from '~/composables/usePlayerWallets'
 import type { GameLaunch } from '~/utils/gameExit'
@@ -54,7 +54,11 @@ type GameShowResponse = {
   data: GameItem
 }
 
+const DesktopPlayer = defineAsyncComponent(() => import('~/components/game/DesktopPlayer.vue'))
+// Pick the launch flow once per visit. Rotation and resizing must never start a second session.
+const desktop = window.matchMedia('(min-width: 768px) and (min-height: 481px) and (pointer: fine)').matches
 const route = useRoute()
+const autoDemo = route.redirectedFrom?.name !== 'game-play'
 const router = useRouter()
 const { fetchWallets, selectedWallet } = usePlayerWallets()
 const { isAuthenticated, token } = usePlayerAuth()
@@ -230,11 +234,18 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
 
 <template>
   <RouterView v-if="playing && launch" :launch="launch" />
-  <main v-else class="details mx-auto min-h-dvh w-full max-w-6xl px-3 pb-6 pt-3 sm:p-6 lg:py-8">
+  <main v-else class="details mx-auto min-h-dvh w-full px-3 pb-6 pt-3 sm:p-6"
+    :class="desktop ? 'max-w-7xl lg:px-8' : 'max-w-6xl lg:py-8'">
     <p v-if="error" role="alert" class="py-6 text-rose-300">Game not found</p>
     <p v-else-if="pending" role="status" class="py-6 text-slate-400">Loading game…</p>
-    <section v-else-if="gameData" class="grid items-center gap-5 md:grid-cols-[1.4fr_1fr] md:gap-8 lg:gap-12">
-      <div v-if="gameImageUrl" class="cover relative isolate overflow-hidden rounded-xl bg-slate-900">
+    <section v-else-if="gameData" :class="desktop ? 'desktop-game' : 'grid items-center gap-5 md:grid-cols-[1.4fr_1fr] md:gap-8 lg:gap-12'">
+      <DesktopPlayer
+        v-if="desktop" :game="gameData.data" :cover="gameImageUrl"
+        :currencies="availableCurrencies" :preferred-currency="selectedCurrencyId"
+        :demo-available="demoMode" :wallet-available="walletMode"
+        :entry-point="entryPoint" :auto-demo="autoDemo"
+      />
+      <div v-else-if="gameImageUrl" class="cover relative isolate overflow-hidden rounded-xl bg-slate-900">
         <img :src="gameImageUrl" alt="" class="absolute inset-0 -z-10 h-full w-full object-cover opacity-40 blur-xl">
         <img
           :src="gameImageUrl"
@@ -245,7 +256,8 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
           fetchpriority="high"
         >
       </div>
-      <div class="info min-w-0 px-1 md:px-0" :class="{ 'md:col-span-2 md:mx-auto md:w-full md:max-w-md': !gameImageUrl }">
+      <div class="info min-w-0 px-1 md:px-0"
+        :class="{ 'mt-6 rounded-2xl bg-slate-900 p-6 md:px-6': desktop, 'md:col-span-2 md:mx-auto md:w-full md:max-w-md': !desktop && !gameImageUrl }">
         <div class="summary relative min-w-0 break-words">
           <h1 class="min-h-7 pr-11 text-xl font-bold leading-tight tracking-tight text-white md:text-2xl lg:text-4xl">{{ gameData.data.name }}</h1>
           <div class="facts mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pr-11 text-sm text-slate-300">
@@ -257,7 +269,7 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
           <SaveGame :game="gameData.data" :from-search="entryPoint === 'search'" />
         </div>
 
-        <div v-if="walletMode || demoMode" class="options mt-5 border-t border-slate-800 pt-4">
+        <div v-if="!desktop && (walletMode || demoMode)" class="options mt-5 border-t border-slate-800 pt-4">
           <div class="flex items-center justify-between gap-3 text-sm">
             <template v-if="availableCurrencies.length > 1">
               <label for="currency" class="text-slate-300">Currency</label>
@@ -304,7 +316,7 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
             </RouterLink>
           </div>
         </div>
-        <p v-else class="mt-4 text-sm text-slate-300">This game is temporarily unavailable.</p>
+        <p v-else-if="!desktop" class="mt-4 text-sm text-slate-300">This game is temporarily unavailable.</p>
         <p v-if="sessionError" role="alert" class="mt-3 text-sm text-rose-300">{{ sessionError }}</p>
       </div>
     </section>
@@ -331,14 +343,14 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
 .secondary { @apply bg-slate-800 text-white hover:bg-slate-700; }
 
 @media (max-width: 767px) and (orientation: portrait), (max-width: 767px) and (min-height: 481px) {
-  .details section {
+  .details section:not(.desktop-game) {
     @apply gap-4 rounded-2xl bg-slate-900 p-4;
     grid-template-columns: auto minmax(0, 1fr);
   }
   .cover { max-width: min(32vw, 9rem); }
   .cover img:first-child { display: none; }
   .cover img:last-child { width: auto; max-height: min(30vw, 8rem); }
-  .info { display: contents; }
+  section:not(.desktop-game) .info { display: contents; }
   .info > * { grid-column: 1 / -1; margin-top: 0; }
   .cover + .info .summary { grid-column: 2; }
   .summary .facts { @apply flex-col items-start pr-0; }
@@ -352,7 +364,7 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
 
 @media (orientation: landscape) and (max-height: 480px) {
   .details { padding-block: 0.75rem 0; }
-  .details section { grid-template-columns: minmax(0, 1fr) minmax(17rem, 1.15fr); margin: 0; gap: 1rem; }
+  .details section:not(.desktop-game) { grid-template-columns: minmax(0, 1fr) minmax(17rem, 1.15fr); margin: 0; gap: 1rem; }
   .details .info:only-child { grid-column: span 2; }
   .cover img:last-child { max-height: 48svh; }
   .info h1 { font-size: 1.25rem; }
