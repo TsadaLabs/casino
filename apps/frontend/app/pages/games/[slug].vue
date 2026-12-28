@@ -58,7 +58,7 @@ const DesktopPlayer = defineAsyncComponent(() => import('~/components/game/Deskt
 // Pick the launch flow once per visit. Rotation and resizing must never start a second session.
 const desktop = window.matchMedia('(min-width: 768px) and (min-height: 481px) and (pointer: fine)').matches
 const route = useRoute()
-const autoDemo = route.redirectedFrom?.name !== 'game-play'
+const autoStart = route.redirectedFrom?.name !== 'game-play'
 const router = useRouter()
 const { fetchWallets, selectedWallet } = usePlayerWallets()
 const { isAuthenticated, token } = usePlayerAuth()
@@ -243,7 +243,7 @@ async function startSession(sessionType: GameLaunch['sessionType']) {
         v-if="desktop" :game="gameData.data" :cover="gameImageUrl"
         :currencies="availableCurrencies" :preferred-currency="selectedCurrencyId"
         :demo-available="demoMode" :wallet-available="walletMode"
-        :entry-point="entryPoint" :auto-demo="autoDemo"
+        :entry-point="entryPoint" :auto-start="autoStart"
       />
       <div v-else-if="gameImageUrl" class="cover relative isolate overflow-hidden rounded-xl bg-slate-900">
         <img :src="gameImageUrl" alt="" class="absolute inset-0 -z-10 h-full w-full object-cover opacity-40 blur-xl">

@@ -4,6 +4,14 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.7.4 - 2026-12-28
+
+### Desktop game launch
+
+- Opening or reloading a desktop game starts Real Play for signed-in players when supported. Guests and players opening demo-only games start in Demo when available.
+- Players can switch modes from the toolbar. Starting a session does not place a wager. Mobile launches still require a tap.
+- No database changes are required when upgrading from 0.7.3.
+
 ## 0.7.3 - 2026-12-28
 
 ### Game mode labels

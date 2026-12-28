@@ -18,7 +18,7 @@ const props = defineProps<{
   demoAvailable: boolean
   walletAvailable: boolean
   entryPoint: string
-  autoDemo: boolean
+  autoStart: boolean
 }>()
 
 const router = useRouter()
@@ -80,7 +80,9 @@ async function expand() {
 }
 
 onMounted(() => {
-  if (props.autoDemo && props.demoAvailable) launch('demo')
+  if (!props.autoStart) return
+  if (isAuthenticated.value && props.walletAvailable) launch('real')
+  else if (props.demoAvailable) launch('demo')
 })
 watch(token, () => {
   clear()

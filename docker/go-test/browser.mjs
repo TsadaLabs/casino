@@ -129,9 +129,17 @@ async function checkDesktopGame(browser) {
 
   // Use the same isolated account as the account smoke test. The session requests stay mocked.
   await page.evaluate(token => localStorage.setItem('tsada.token', token), process.env.TEST_PLAYER_TOKEN)
-  await page.goto(url)
-  await frame.getByText('/demo').waitFor()
+  await page.goto(url + '/play')
+  await page.waitForURL(url)
+  await button('Start Demo').waitFor()
+  assert.equal(launches.length, 1)
+  await page.reload()
+  await frame.getByText('/real').waitFor()
   assert.equal(launches[1].path, '/api/player/sessions')
+  assert.equal(await button('Real Play').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.getByLabel('Currency').isDisabled(), true)
+  await button('Demo').click()
+  await frame.getByText('/demo').waitFor()
   await page.getByLabel('Currency').selectOption('2')
   await frame.getByText('/demo').waitFor()
   assert.equal(launches.at(-1).currency_id, 2)
@@ -145,16 +153,15 @@ async function checkDesktopGame(browser) {
   await page.setViewportSize({ width: 940, height: 680 })
   await button('Demo').click()
   await frame.getByText('/demo').waitFor()
-  assert.deepEqual(launches.map(x => x.session_type), ['demo', 'demo', 'demo', 'real', 'demo'])
-  assert.equal(fixture.frames, 5)
+  assert.deepEqual(launches.map(x => x.session_type), ['demo', 'real', 'demo', 'demo', 'real', 'demo'])
+  assert.equal(fixture.frames, 6)
 
   fixture.game.rgs = { has_demo: false, test_wallet: true }
   await page.reload()
-  await button('Real Play').waitFor()
-  assert.equal(await button('Real Play').getAttribute('title'), 'Uses your wallet')
-  assert.equal(await button('Real Play').isEnabled(), true)
+  await frame.getByText('/real').waitFor()
+  assert.equal(await button('Real Play').getAttribute('aria-pressed'), 'true')
   assert.equal(await button('Demo').isDisabled(), true)
-  assert.equal(launches.length, 5)
+  assert.equal(launches.length, 7)
   fixture.game.rgs = { has_demo: true, test_wallet: false }
   fixture.fail = true
   await page.reload()
@@ -167,17 +174,25 @@ async function checkDesktopGame(browser) {
   await page.reload()
   await button('Continue to Demo').waitFor()
   assert.equal(page.url(), url)
-  assert.equal(launches.filter(x => x.session_type === 'real').length, 1)
+  assert.deepEqual(launches.slice(7).map(x => x.session_type), ['demo', 'demo', 'demo'])
 
   fixture.redirect = false
   fixture.game.rgs = { has_demo: true, test_wallet: true }
+  await page.reload()
+  await frame.getByText('/real').waitFor()
+  assert.equal(await button('Real Play').getAttribute('title'), 'Uses your wallet')
+  assert.equal(await button('Real Play').getAttribute('aria-pressed'), 'true')
+  assert.equal(await button('Demo').isEnabled(), true)
+  assert.equal(launches.length, 11)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
+  await button('Play').waitFor()
+  assert.equal(launches.length, 11)
   await button('Play').click()
   await frame.getByText('/real').waitFor()
   assert.equal(await page.locator('iframe').getAttribute('title'), 'Test game · Real Play · USD')
   await page.close()
-  console.log('PASS desktop demo, guest login, explicit wallet mode, currency, provider limits and retry')
+  console.log('PASS guest Demo, signed-in desktop Real Play, explicit mobile launch, currency, provider limits and retry')
 }
 
 let browser
