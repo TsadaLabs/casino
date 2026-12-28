@@ -168,7 +168,7 @@ const availableCurrencies = computed(() => {
 
 watch([availableCurrencies, () => selectedWallet.value?.currency_id], ([currencies, preferred]) => {
   const isRgs = !!gameData.value?.data.rgs
-  if (!isRgs || !currencies.some(item => item.id === selectedCurrencyId.value)) {
+  if (desktop || !isRgs || !currencies.some(item => item.id === selectedCurrencyId.value)) {
     selectedCurrencyId.value = preferredGameCurrency(currencies, preferred, isRgs && isTsadaDemo(location.hostname))
   }
 }, { immediate: true })

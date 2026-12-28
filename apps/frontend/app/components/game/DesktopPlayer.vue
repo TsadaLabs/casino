@@ -34,6 +34,8 @@ const modeLabel = computed(() => mode.value === 'demo' ? 'Demo' : 'Real Play')
 // Pin the currency once the player opens. A wallet refresh must not restart a game.
 const currencyId = ref(props.preferredCurrency ?? props.currencies[0]?.id)
 const currency = computed(() => props.currencies.find(item => item.id === currencyId.value))
+const needsWallet = computed(() => !!props.game.rgs && isAuthenticated.value && props.walletAvailable && !props.walletCurrencyId)
+let waitingForWallet = false
 
 function refreshWallet() {
   if (mode.value === 'real' && isAuthenticated.value) void fetchWallets().catch(() => undefined)
@@ -48,6 +50,7 @@ function launch(next: Mode) {
     return
   }
   if (next === 'real' && props.game.rgs && !props.walletCurrencyId) return
+  waitingForWallet = false
   refreshWallet()
   mode.value = next
   fullscreenError.value = false
@@ -60,6 +63,7 @@ function launch(next: Mode) {
 
 function changeCurrency(event: Event) {
   if (pending.value || (mode.value === 'real' && session.value)) return
+  waitingForWallet = false
   currencyId.value = Number((event.target as HTMLSelectElement).value)
   if (mode.value === 'demo') launch('demo')
   else {
@@ -84,11 +88,18 @@ async function expand() {
 
 onMounted(() => {
   if (!props.autoStart) return
-  if (props.game.rgs && isAuthenticated.value && props.walletAvailable) return
-  if (isAuthenticated.value && props.walletAvailable) launch('real')
+  if (needsWallet.value) waitingForWallet = true
+  else if (isAuthenticated.value && props.walletAvailable) launch('real')
   else if (props.demoAvailable) launch('demo')
 })
+// The header can finish loading after the game. Only resume the initial launch.
+watch(() => props.walletCurrencyId, id => {
+  if (!waitingForWallet || !id) return
+  currencyId.value = props.preferredCurrency ?? props.currencies[0]?.id
+  launch('real')
+})
 watch(token, () => {
+  waitingForWallet = false
   clear()
   mode.value = undefined
 })
@@ -122,8 +133,8 @@ onBeforeUnmount(refreshWallet)
             Continue to {{ modeLabel }}
           </button>
           <p v-else-if="!currency || (!demoAvailable && !walletAvailable)" role="status">This game is temporarily unavailable.</p>
-          <button v-else-if="game.rgs && walletAvailable && isAuthenticated" type="button" class="retry"
-            :disabled="!walletCurrencyId" @click="launch('real')">Play</button>
+          <p v-else-if="needsWallet" role="status">Real Play requires an available wallet.</p>
+          <p v-else-if="game.rgs && walletAvailable && isAuthenticated" role="status">Choose a play mode below.</p>
           <p v-else-if="!demoAvailable" role="status">Demo is unavailable for this game.</p>
           <button v-else type="button" class="retry" @click="launch('demo')">Start Demo</button>
         </div>

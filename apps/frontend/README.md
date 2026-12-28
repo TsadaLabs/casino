@@ -29,6 +29,8 @@ When tracking is configured, the player records anonymous visits after the count
 
 On desktop, opening or reloading `/games/:slug` starts Real Play for signed-in players when wallet play is available. Guests and players opening demo-only games start in Demo when supported. Starting a session does not place a wager. Use the toolbar to switch modes. Changing the demo currency starts another demo. Currency is locked during wallet play. Redirect-only providers require a separate click to leave the page. Fullscreen expands only the game. Press Escape to return to the toolbar.
 
+Tsada RGS Real Play waits for the selected header wallet before starting on desktop. Switching wallets keeps the current session open with its original wallet. To change the wallet or game currency, choose End session, make the selection and choose Real Play in the toolbar.
+
 Touch devices, narrow screens and short landscape windows use the launch card. Play and Demo push `/games/:slug/play` with an in-memory request. A provider that requires top-level navigation replaces the play route with its launch URL. Back and Close return to details with the chosen currency. Forward, reload and direct visits to the play route never create a session. The card remembers the fullscreen preference on the device when storage is available. Fullscreen fills the browser viewport without casino controls. Use browser Back to return to game details.
 
 The layout is chosen on entry so resizing or rotating the device keeps the iframe running. The player keeps provider URLs out of Vue Router history and web storage. If a provider adds history entries inside the iframe, the browser can traverse those first. The casino does not intercept swipe gestures.

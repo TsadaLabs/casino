@@ -4,6 +4,13 @@ Changes are grouped by impact following [Keep a Changelog](https://keepachangelo
 
 ## Unreleased
 
+## 0.9.1 - 2026-12-28
+
+### Desktop game launch
+
+- Restore automatic Real Play for signed-in players opening Tsada RGS games. The player waits for the header wallet and starts once. Changing wallets or ending a session leaves the next launch to the player.
+- Mobile game launches still require a tap. No database migration or configuration change is required when upgrading from 0.9.0.
+
 ## 0.9.0 - 2026-12-28
 
 ### Player site status
