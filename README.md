@@ -1,8 +1,8 @@
-# TsadaLabs Casino
+# Tsada Casino
 
-**[Live demo](https://tsadabet.com/) · [Platform overview](https://tsadalabs.com/products/open-source-casino) · [Documentation](https://tsadalabs.com/docs/casino) · [Releases](https://github.com/TsadaLabs/casino/releases)**
+**[Live demo](https://tsadabet.com/) · [Platform overview](https://tsadalabs.com/products/open-source-casino) · [Documentation](https://tsadalabs.com/docs/casino) · [Run locally with Docker](https://tsadalabs.com/docs/casino/local-development) · [Releases](https://github.com/TsadaLabs/casino/releases)**
 
-TsadaLabs Casino is open-source online casino software you can host on your own infrastructure. The [static Vue player lobby](apps/frontend/README.md) and Nuxt operator dashboard use a PostgreSQL-backed API. Go serves the API, runs background work and delivers live updates. You can trace a withdrawal from the player’s request through the wallet ledger to the operator’s review.
+Tsada Casino is an open-source casino platform you can host on your own infrastructure. The [static Vue player lobby](apps/frontend/README.md) and Nuxt operator dashboard use a PostgreSQL-backed API. Go serves the API, runs background work and delivers live updates. You can trace a withdrawal from the player’s request through the wallet ledger to the operator’s review.
 
 [![TsadaBet desktop lobby with game search, categories and publishers](.github/images/player-lobby.png)](https://tsadabet.com/)
 
@@ -32,7 +32,7 @@ Live games, payments and message delivery depend on the operator's provider arra
 
 [Go](apps/api-go) runs five commands from one image. The API, WebSocket service, scheduler and worker share a pair of dedicated PostgreSQL databases and a private Redis instance. The migration command owns schema setup. Only the API can request an update through the optional host agent. Neither client has Docker access.
 
-For a signed installation use the [Go operator guide](docs/go-runtime.md). [Stable v0.5.2](https://github.com/TsadaLabs/casino/releases/tag/v0.5.2) supports fresh installations and updates from operator-managed v0.5.1, v0.5.0, v0.4.x, v0.3.x and v0.3.0 release candidates. **For versions before v0.5.0, upgrade the [host operator and update agent](docs/go-runtime.md#static-player-upgrade) before applying v0.5.2.** See [provider credentials](docs/go-runtime.md#provider-credentials) before enabling dashboard key management. Upgrading from RC1 through RC4 ends existing sessions. Laravel installations require a separate fresh setup. There is no data import. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference).
+For a signed installation, use the [Go operator guide](docs/go-runtime.md) and [v0.10.0 release notes](https://github.com/TsadaLabs/casino/releases/tag/v0.10.0). **For versions before v0.5.0, upgrade the [host operator and update agent](docs/go-runtime.md#static-player-upgrade) before applying v0.10.0.** See [provider credentials](docs/go-runtime.md#provider-credentials) before enabling dashboard key management. Upgrading from RC1 through RC4 ends existing sessions. Laravel installations require a separate fresh setup. There is no data import. Earlier source is preserved in [archive/laravel-reference](https://github.com/TsadaLabs/casino/tree/archive/laravel-reference).
 
 ## Run locally
 
