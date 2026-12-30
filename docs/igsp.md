@@ -2,6 +2,10 @@
 
 Tsada Casino is an open-source casino platform. Tsada RGS is an open-source remote game server for slots and instant games. The optional iGSP Tsada adapter connects one sandbox operator to the catalog, launch API, round journal and Casino wallet. Use synthetic accounts and test funds only. Leave the configuration unset to keep the integration off.
 
+[Follow the round](https://tsadalabs.com/igsp?utm_source=github&utm_medium=referral&utm_campaign=igsp&utm_content=casino_setup) · [iGSP integration guide](https://tsadalabs.github.io/igsp/integration-guide.html) · [Wallet API](https://tsadalabs.github.io/igsp/platforms.html) · [Tsada RGS docs](https://tsadalabs.com/docs/rgs)
+
+The iGSP 2.0 draft describes the installed `igsp-tsada-v1` profile. Keep the HTTP prefix `/igsp/v1` on both sides.
+
 ## Server setup
 
 1. Back up both services, then install the updated applications and apply the normal migrations. Casino migration `main_010.sql` stores provider mappings, sessions, player aliases, replay protection and wallet receipts in the main database. Apply `main_013.sql` before starting the new API. Stop older API instances first because the player alias key changes. Keep the existing slots database for Slotegrator.

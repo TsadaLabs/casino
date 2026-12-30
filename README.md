@@ -16,6 +16,20 @@ Tsada Casino is an open-source casino platform you can host on your own infrastr
 
 The project is under active development. Independent operators can share improvements to the core platform while managing their own deployments.
 
+## TsadaLabs open-source ecosystem
+
+[![Tsada Casino requests games, launches and round history from Tsada RGS. The RGS calls the casino wallet through iGSP.](https://tsadalabs.com/igsp-architecture.svg)](https://tsadalabs.com/igsp?utm_source=github&utm_medium=referral&utm_campaign=igsp&utm_content=casino_readme_diagram)
+
+| Project | Role | Start here |
+| --- | --- | --- |
+| [Tsada Casino](https://github.com/TsadaLabs/casino) | Open-source casino platform for player accounts, lobby and wallet | [Casino docs](https://tsadalabs.com/docs/casino) |
+| [Tsada RGS](https://github.com/TsadaLabs/rgs) | Open-source remote game server for slots and instant games | [RGS docs](https://tsadalabs.com/docs/rgs) |
+| [iGSP](https://github.com/TsadaLabs/igsp) | Open standard for game launches, wallet calls and round history | [Integration guide](https://tsadalabs.github.io/igsp/integration-guide.html) |
+
+[Follow one sandbox round](https://tsadalabs.com/igsp?utm_source=github&utm_medium=referral&utm_campaign=igsp&utm_content=casino_readme) from launch to settlement. The example links to the relevant code in both repositories. Use synthetic funds only.
+
+[Connect the casino wallet to Tsada RGS](docs/igsp.md) using the optional sandbox adapter.
+
 ## What works in this tree
 
 | Area | Implemented functionality |
